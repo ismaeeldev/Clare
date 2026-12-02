@@ -71,7 +71,7 @@ export function SideNavRail({ activeKey, onNavigate, onLogout, className }: Side
             <span className="font-display text-lg font-extrabold tracking-tight text-white">
               Claré
             </span>
-            <span className="text-[10px] font-bold uppercase tracking-widest text-gold/90">
+            <span className="text-[11px] font-bold uppercase tracking-widest text-gold/90">
               Assistant Privé
             </span>
           </div>
@@ -91,7 +91,7 @@ export function SideNavRail({ activeKey, onNavigate, onLogout, className }: Side
               Échanger avec Claré
               {!entitled && <Lock size={11} className="shrink-0 text-gold/80" aria-hidden="true" />}
             </span>
-            <span className="block text-[10px] font-medium text-gold/80">
+            <span className="block text-[11px] font-medium text-gold/80">
               {entitled ? "Assistant disponible" : "Réservé aux membres Premium"}
             </span>
           </div>
@@ -99,7 +99,7 @@ export function SideNavRail({ activeKey, onNavigate, onLogout, className }: Side
 
         {/* Navigation Section */}
         <div className="flex flex-col gap-1">
-          <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-white/40">
+          <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-white/40">
             Navigation
           </p>
           {DESKTOP_NAV_ITEMS.map((item) => {
@@ -176,7 +176,7 @@ export function SideNavRail({ activeKey, onNavigate, onLogout, className }: Side
             </div>
             <div className="flex flex-col overflow-hidden">
               <span className="text-[12px] font-bold text-white truncate">Espace Claré</span>
-              <span className="text-[10px] text-gold/80 flex items-center gap-1">
+              <span className="text-[11px] text-gold/80 flex items-center gap-1">
                 <Sparkles size={9} className="text-gold" />
                 Sécurisé
               </span>

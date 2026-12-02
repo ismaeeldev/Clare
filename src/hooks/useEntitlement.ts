@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { fetchSubscription } from "@/lib/subscriptionsRepo";
+import { effectiveStatus, hasAccess } from "@/lib/subscriptionState";
 import { useAuth } from "./useAuth";
 
 /**
@@ -21,8 +22,6 @@ export interface EntitlementState {
   status: "trialing" | "active" | "past_due" | "canceled" | "incomplete" | null;
 }
 
-const ENTITLED_STATUSES = new Set(["active", "trialing"]);
-
 interface Fetched {
   userId: string;
   state: EntitlementState;
@@ -43,8 +42,10 @@ export function useEntitlement(): EntitlementState {
       try {
         const sub = await fetchSubscription(user.id);
         if (cancelled) return;
-        const status = sub?.status ?? null;
-        setFetched({ userId: user.id, state: { loading: false, entitled: ENTITLED_STATUSES.has(status ?? ""), status } });
+        // effectiveStatus looks at the dates too: a stale "active" row whose period ended days ago is NOT entitled (mirrors the server).
+        const eff = effectiveStatus(sub);
+        const status = (sub?.status ?? null) as EntitlementState["status"];
+        setFetched({ userId: user.id, state: { loading: false, entitled: hasAccess(eff), status } });
       } catch {
         // Fail closed, matching the server's own entitlement.ts comment:
         // an infra hiccup here must not accidentally show unlocked UI for

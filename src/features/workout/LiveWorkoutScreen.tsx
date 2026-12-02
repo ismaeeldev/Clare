@@ -132,6 +132,14 @@ export function LiveWorkoutScreen({ userId, lastWorkout, onExit }: LiveWorkoutSc
     setLiveTranscript("");
   };
 
+  const [typedSet, setTypedSet] = useState("");
+  const addTypedSet = () => {
+    const text = typedSet.trim();
+    if (!text) return;
+    setSets((prev) => [...prev, { n: prev.length + 1, text, atSeconds: elapsedSeconds }]);
+    setTypedSet("");
+  };
+
   const deleteSet = (n: number) => {
     setSets((prev) => prev.filter((s) => s.n !== n).map((s, i) => ({ ...s, n: i + 1 })));
   };
@@ -169,12 +177,12 @@ export function LiveWorkoutScreen({ userId, lastWorkout, onExit }: LiveWorkoutSc
 
   return (
     <div className="flex min-h-dvh flex-col bg-navy font-ui text-white">
-      <div className="sticky top-0 z-20 flex items-center justify-between border-b border-white/10 bg-navy/90 px-6 py-3.5 backdrop-blur-xl pt-[max(0.875rem,env(safe-area-inset-top))]">
-        <button type="button" onClick={requestExit} className="cursor-pointer rounded-lg border border-white/15 px-3 py-1.5 text-xs font-bold text-white/80 transition-all hover:bg-white/10 hover:text-white">
+      <div className="sticky top-0 z-20 grid grid-cols-[1fr_auto_1fr] items-center border-b border-white/10 bg-navy/90 px-4 py-3.5 backdrop-blur-xl pt-[max(0.875rem,env(safe-area-inset-top))] sm:px-6">
+        <button type="button" onClick={requestExit} className="min-h-9 cursor-pointer justify-self-start rounded-lg border border-white/15 px-3 py-1.5 text-xs font-bold text-white/80 transition-all hover:bg-white/10 hover:text-white">
           ✕ Quitter
         </button>
-        <p className="text-xs font-bold uppercase tracking-wider text-gold">🏃 Séance live</p>
-        <div className="w-16" />
+        <p className="m-0 text-center text-xs font-bold uppercase tracking-wider text-gold">🏃 Séance live</p>
+        <div aria-hidden="true" />
       </div>
 
       <AnimatePresence mode="wait">
@@ -215,6 +223,26 @@ export function LiveWorkoutScreen({ userId, lastWorkout, onExit }: LiveWorkoutSc
               <MicButton active={recordingSet} onClick={recordingSet ? stopRecordingSet : startRecordingSet} size="md" variant="dark" className="h-20 w-20 shadow-raised" />
               <p className="text-xs font-medium text-white/70">{recordingSet ? "Écoute... tape pour valider le set" : "Tape le micro pour dicter un set"}</p>
             </div>
+
+            <form
+              className="flex w-full items-center gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                addTypedSet();
+              }}
+            >
+              <input
+                value={typedSet}
+                onChange={(e) => setTypedSet(e.target.value)}
+                aria-label="Saisir un set au clavier"
+                placeholder="ou tape un set : 4 x 10 squats, 60 kg"
+                enterKeyHint="done"
+                className="min-h-11 flex-1 rounded-xl border border-white/20 bg-white/10 px-3 text-[16px] text-white placeholder:text-white/40 outline-none focus:border-gold"
+              />
+              <button type="submit" disabled={!typedSet.trim()} className="min-h-11 cursor-pointer rounded-xl bg-gold px-4 text-sm font-extrabold text-navy disabled:cursor-not-allowed disabled:opacity-40">
+                Ajouter
+              </button>
+            </form>
 
             {recordingSet && liveTranscript && (
               <p className="w-full rounded-xl border border-gold/40 bg-white/10 px-4 py-3 text-center text-sm font-semibold text-gold">{liveTranscript}</p>

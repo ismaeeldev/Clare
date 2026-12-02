@@ -8,6 +8,7 @@
 // only job is the natural-language suggestion text for an already-detected
 // overlap — read-only, never writes to calendar_items itself.
 import { corsHeaders } from "../_shared/cors.ts";
+import { errorResponse } from "../_shared/errors.ts";
 import { getUserClient, getUserId } from "../_shared/auth.ts";
 import { callClaudeText, logTokenUsage } from "../_shared/claude.ts";
 import { checkDailyMessageLimit } from "../_shared/rateLimit.ts";
@@ -15,7 +16,7 @@ import { checkEntitlement } from "../_shared/entitlement.ts";
 
 const MAX_TOKENS = 200;
 
-const SYSTEM_PROMPT = `Tu es Claré, assistant de vie personnel français. L'utilisateur a deux rendez-vous qui se chevauchent dans son agenda. Donne un commentaire court (2 phrases max) et concret sur ce chevauchement — jamais un conseil générique. Tu ne peux PAS modifier son agenda toi-même, seulement suggérer (ex: décaler lequel, ou si l'un peut être raccourci). Réponds en français, ton direct.`;
+const SYSTEM_PROMPT = `Tu es Claré, assistant de vie personnel français. L'utilisateur a deux rendez-vous qui se chevauchent dans son agenda. Donne un commentaire court (2 phrases max) et concret sur ce chevauchement — jamais un conseil générique. Tu ne peux PAS modifier son agenda toi-même, seulement suggérer (ex: décaler lequel, ou si l'un peut être raccourci). Réponds en français, ton direct, en tutoyant l'utilisateur (jamais de vouvoiement), en texte simple sans markdown.`;
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
@@ -59,7 +60,6 @@ Deno.serve(async (req: Request) => {
 
     return new Response(JSON.stringify({ text }), { headers: { ...corsHeaders, "content-type": "application/json" } });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return new Response(JSON.stringify({ error: message }), { status: 500, headers: { ...corsHeaders, "content-type": "application/json" } });
+    return errorResponse("agenda-conflict", err);
   }
 });

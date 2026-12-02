@@ -65,7 +65,7 @@ export function BottomTabNav({ activeKey, onNavigate, className }: NavProps) {
             </div>
             <span
               className={cn(
-                "text-[10px] tracking-tight transition-all duration-180",
+                "text-[11px] tracking-tight transition-all duration-180",
                 isActive ? "font-bold text-white" : "font-medium text-white/50"
               )}
             >

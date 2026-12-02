@@ -307,3 +307,15 @@
   scrollbar-width: thin;
   scrollbar-color: rgba(201, 168, 76, 0.4) transparent;
 }
+
+/* Touch targets (client test E5): on touch devices every button is at least
+   36 x 32 px (Idées / Agenda / Réglages had 20-28 px buttons incl. delete
+   crosses). Mouse users keep the compact desktop sizes. */
+@media (pointer: coarse) {
+  button,
+  [role="button"],
+  select {
+    min-height: 36px;
+    min-width: 32px;
+  }
+}

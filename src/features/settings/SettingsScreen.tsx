@@ -4,8 +4,7 @@ import {
   User, 
   Moon, 
   Mic, 
-  Calendar, 
-  Activity, 
+  Calendar,  
   Download, 
   CreditCard, 
   Trash2, 
@@ -15,13 +14,13 @@ import {
   Sparkles,
   CheckCircle2,
   AlertTriangle,
-  HeartPulse,
   LogOut,
   ListChecks,
   MapPin
 } from "lucide-react";
 import { BackButton } from "@/components/ui/BackButton";
 import { Button } from "@/components/ui/Button";
+import { LegalLinks } from "@/features/legal/LegalLinks";
 import { Card } from "@/components/ui/Card";
 import { InlineError } from "@/components/ui/InlineError";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -256,7 +255,7 @@ function SettingsForm({
                   <div>
                     <div className="flex items-center gap-1.5">
                       <h2 className="text-sm font-bold text-navy">Mon Profil Claré</h2>
-                      <span className="rounded-md bg-gold/10 px-1.5 py-0.2 text-[10px] font-extrabold text-gold-text">
+                      <span className="rounded-md bg-gold/10 px-1.5 py-0.2 text-[11px] font-extrabold text-gold-text">
                         IA
                       </span>
                     </div>
@@ -355,7 +354,7 @@ function SettingsForm({
             <div className="flex items-start gap-2.5 rounded-2xl border border-border/60 bg-slate-50/70 p-4 text-[11px] text-meta leading-relaxed">
               <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600 mt-0.5" />
               <span>
-                Données chiffrées de bout en bout. Aucun tracking publicitaire, Claré respecte strictement ta vie privée.
+                Tes données sont hébergées dans l'Union européenne et protégées en transit (HTTPS). L'assistante IA doit les lire pour te répondre : elles ne sont donc pas chiffrées de bout en bout. Aucun tracking publicitaire, aucune revente.
               </span>
             </div>
 
@@ -388,7 +387,7 @@ function SettingsForm({
                     <h2 className="text-sm font-bold text-navy">Heures calmes & Notifications</h2>
                   </div>
                 </div>
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-meta">
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-meta">
                   Protection sommeil
                 </span>
               </div>
@@ -414,7 +413,7 @@ function SettingsForm({
               {/* Time Pickers */}
               <div className="flex flex-col sm:flex-row items-center gap-3">
                 <div className="w-full flex-1">
-                  <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-meta">
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-meta">
                     Début du calme
                   </label>
                   <div className="relative flex items-center">
@@ -432,7 +431,7 @@ function SettingsForm({
                 <span className="hidden sm:inline-block text-meta font-bold pt-4">→</span>
 
                 <div className="w-full flex-1">
-                  <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-meta">
+                  <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-meta">
                     Fin du calme
                   </label>
                   <div className="relative flex items-center">
@@ -480,7 +479,7 @@ function SettingsForm({
                   </div>
                 </div>
                 <span
-                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                     dictationStatus === "supported"
                       ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                       : "bg-slate-100 text-meta"
@@ -507,7 +506,7 @@ function SettingsForm({
                     <h2 className="text-sm font-bold text-navy">Intégrations & Synchronisation</h2>
                   </div>
                 </div>
-                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-meta">
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-meta">
                   Écosystème
                 </span>
               </div>
@@ -533,7 +532,7 @@ function SettingsForm({
                       </div>
                       <div>
                         <p className="text-xs font-bold text-navy">Google Calendar</p>
-                        <p className="text-[10px] text-meta">
+                        <p className="text-[11px] text-meta">
                           {googleConnection?.status === "connected"
                             ? googleConnection.last_synced_at
                               ? `Synchronisé ${new Date(googleConnection.last_synced_at).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`
@@ -545,7 +544,7 @@ function SettingsForm({
                       </div>
                     </div>
                     {googleConnection?.status === "connected" || googleConnection?.status === "error" ? (
-                      <span className="rounded-md bg-green-soft px-2 py-0.5 text-[10px] font-bold text-green-text">
+                      <span className="rounded-md bg-green-soft px-2 py-0.5 text-[11px] font-bold text-green-text">
                         {googleConnection.status === "connected" ? "Connecté" : "Erreur"}
                       </span>
                     ) : null}
@@ -584,37 +583,7 @@ function SettingsForm({
                   )}
                 </div>
 
-                {/* Strava */}
-                <div className="flex items-center justify-between rounded-xl border border-border/80 bg-slate-50/60 p-3.5">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
-                      <Activity className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-navy">Strava & Sport</p>
-                      <p className="text-[10px] text-meta">Courses & Séances</p>
-                    </div>
-                  </div>
-                  <span className="rounded-md bg-slate-200/70 px-2 py-0.5 text-[10px] font-bold text-meta">
-                    Bientôt
-                  </span>
-                </div>
-
-                {/* Apple Health / Garmin */}
-                <div className="flex items-center justify-between rounded-xl border border-border/80 bg-slate-50/60 p-3.5 sm:col-span-2">
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600">
-                      <HeartPulse className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-navy">Apple Health & Garmin</p>
-                      <p className="text-[10px] text-meta">Sommeil, récupération & pas</p>
-                    </div>
-                  </div>
-                  <span className="rounded-md bg-slate-200/70 px-2 py-0.5 text-[10px] font-bold text-meta">
-                    Bientôt
-                  </span>
-                </div>
+                {/* Strava / Apple Health / Garmin are not built yet: deliberately not shown (no "Bientôt" teasers in a paid product). */}
               </div>
             </Card>
 
@@ -680,6 +649,7 @@ function SettingsForm({
             </Card>
           </div>
         </div>
+        <LegalLinks className="mt-6 pb-4" />
       </div>
     </div>
   );

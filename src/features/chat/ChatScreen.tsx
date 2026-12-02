@@ -171,6 +171,7 @@ export function ChatScreen({ userId, initialMsg = "", onBack }: ChatScreenProps)
   const { publishConfirmed } = useClerkExtractBannerBus();
   const brainDumpTextRef = useRef<string[]>([]);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const initialScrolledRef = useRef(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const recognitionRef = useRef<DictationController | null>(null);
@@ -199,7 +200,7 @@ export function ChatScreen({ userId, initialMsg = "", onBack }: ChatScreenProps)
     };
   }, []);
 
-  const defaultWelcome = initialMsg || "Bonjour ! Je suis Claré, votre assistant personnel d'excellence. Que souhaitez-vous organiser ou planifier aujourd'hui ?";
+  const defaultWelcome = initialMsg || "Salut ! Je suis Claré, ton assistant perso. Qu'est-ce qu'on organise aujourd'hui ?";
 
   const loadOrCreateConversation = async (forceNew: boolean, initial = "") => {
     const myGeneration = ++loadGenerationRef.current;
@@ -294,10 +295,21 @@ export function ChatScreen({ userId, initialMsg = "", onBack }: ChatScreenProps)
     const container = scrollContainerRef.current;
     const NEAR_BOTTOM_PX = 150;
     const isNearBottom = !container || container.scrollHeight - container.scrollTop - container.clientHeight < NEAR_BOTTOM_PX;
-    if (isNearBottom) {
+    // Client test E1: the chat opened at the TOP of the history and, after
+    // sending a message, the reply was out of sight (the "near bottom" test
+    // is false when the view never started at the bottom). So: jump to the
+    // latest message once when the history first loads, and always follow
+    // the user's own just-sent message (the reply then lands in view).
+    const last = messages[messages.length - 1];
+    if (!initialScrolledRef.current && messages.length > 0 && !loadingHistory) {
+      initialScrolledRef.current = true;
+      bottomRef.current?.scrollIntoView({ behavior: "auto" });
+      return;
+    }
+    if (isNearBottom || last?.role === "user") {
       bottomRef.current?.scrollIntoView({ behavior: "smooth" });
     }
-  }, [messages]);
+  }, [messages, loadingHistory]);
 
   const toggleDictee = () => {
     if (dicteeActive) {
@@ -323,7 +335,7 @@ export function ChatScreen({ userId, initialMsg = "", onBack }: ChatScreenProps)
     const activeConvId = conversationId || `conv-${userId || "local"}`;
     setSendError("");
     if (!isOnline) {
-      setSendError("Connexion internet requise pour échanger avec Claré. Votre message est conservé.");
+      setSendError("Connexion internet requise pour échanger avec Claré. Ton message est conservé.");
       return;
     }
     const userMsg: DisplayMessage = { id: `local-${crypto.randomUUID()}`, role: "user", text, time: timeFr() };
@@ -434,7 +446,7 @@ export function ChatScreen({ userId, initialMsg = "", onBack }: ChatScreenProps)
         // with a genuine network/server failure).
         const message =
           err instanceof ApiTimeoutError
-            ? "Claré met un peu plus de temps à vous répondre..."
+            ? "Claré met un peu plus de temps à te répondre..."
             : err instanceof Error && err.message
             ? err.message
             : "Erreur de connexion.";
@@ -465,7 +477,7 @@ export function ChatScreen({ userId, initialMsg = "", onBack }: ChatScreenProps)
       );
       if (!mountedRef.current) return;
       if (proposals.length === 0) {
-        const text = "J'ai bien tout enregistré dans vos notes. Tout est parfaitement mémorisé 👍";
+        const text = "C'est noté, j'ai tout enregistré dans tes notes 👍";
         const saved = await insertMessage(activeConvId, userId, "assistant", text);
         if (mountedRef.current) setMessages((m) => [...m, toDisplayMessage(saved)]);
         return;
@@ -489,7 +501,7 @@ export function ChatScreen({ userId, initialMsg = "", onBack }: ChatScreenProps)
       ]);
     } catch {
       if (mountedRef.current) {
-        setMessages((m) => [...m, { id: `error-${crypto.randomUUID()}`, role: "assistant", text: "L'extraction a pris du retard — vos notes restent dans la conversation.", time: timeFr() }]);
+        setMessages((m) => [...m, { id: `error-${crypto.randomUUID()}`, role: "assistant", text: "L'extraction a pris du retard — tes notes restent dans la conversation.", time: timeFr() }]);
       }
     } finally {
       if (mountedRef.current) setExtracting(false);
@@ -593,7 +605,7 @@ export function ChatScreen({ userId, initialMsg = "", onBack }: ChatScreenProps)
                 )}
               </div>
 
-              <p className={`mt-1 text-[10px] font-semibold text-meta ${m.role === "user" ? "text-right" : "text-left"}`}>
+              <p className={`mt-1 text-[11px] font-semibold text-meta ${m.role === "user" ? "text-right" : "text-left"}`}>
                 {m.time}
               </p>
 
@@ -703,7 +715,7 @@ export function ChatScreen({ userId, initialMsg = "", onBack }: ChatScreenProps)
             <div className="mb-3 flex items-center gap-2 rounded-xl border border-gold/40 bg-gold-soft p-3 shadow-xs">
               <Loader2 size={16} className="animate-spin text-gold-text" />
               <p className="m-0 text-xs font-bold text-gold-text">
-                Claré analyse et structure vos notes en actions concrètes...
+                Claré analyse et structure tes notes en actions concrètes...
               </p>
             </div>
           )}
@@ -737,7 +749,7 @@ export function ChatScreen({ userId, initialMsg = "", onBack }: ChatScreenProps)
               value={input}
               onChange={handleInput}
               onKeyDown={handleKey}
-              placeholder={dicteeActive ? "Écoute en cours..." : "Écrivez ou dictez votre message à Claré..."}
+              placeholder={dicteeActive ? "Écoute en cours..." : "Écris ou dicte ton message..."}
               aria-label="Message pour Claré"
               rows={1}
               className={`max-h-[120px] flex-1 resize-none overflow-y-auto rounded-2xl border bg-bg/50 px-4 py-3 font-ui text-[15px] text-text placeholder:text-text-muted outline-none transition-all ${

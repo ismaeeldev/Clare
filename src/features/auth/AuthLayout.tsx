@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { motion } from "framer-motion";
 import { ShieldCheck, Sparkles } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
+import { LegalLinks } from "@/features/legal/LegalLinks";
 
 export interface AuthLayoutProps {
   children: ReactNode;
@@ -87,8 +88,9 @@ export function AuthLayout({
         {/* Security / Quality Footer Guarantee */}
         <div className="mt-6 flex items-center justify-center gap-2 text-center text-caption text-meta">
           <ShieldCheck size={14} className="text-gold-text" />
-          <span>Espace sécurisé • Chiffrement de vos données</span>
+          <span>Connexion sécurisée (HTTPS)</span>
         </div>
+        <LegalLinks className="mt-2" />
       </motion.div>
     </div>
   );

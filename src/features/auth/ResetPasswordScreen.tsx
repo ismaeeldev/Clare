@@ -100,7 +100,7 @@ export function ResetPasswordScreen() {
     return (
       <AuthLayout
         title="Mot de passe modifié"
-        subtitle="Votre nouveau mot de passe est désormais actif."
+        subtitle="Ton nouveau mot de passe est actif."
         badgeText="Mise à jour réussie"
       >
         <div className="text-center">
@@ -109,7 +109,7 @@ export function ResetPasswordScreen() {
           </div>
 
           <p className="text-body text-text-mid">
-            Vous pouvez maintenant vous connecter à votre compte Claré en toute sécurité.
+            Tu peux maintenant te connecter à ton compte Claré en toute sécurité.
           </p>
 
           <Button
@@ -130,7 +130,7 @@ export function ResetPasswordScreen() {
   return (
     <AuthLayout
       title="Nouveau mot de passe"
-      subtitle="Choisissez un mot de passe sécurisé pour votre compte."
+      subtitle="Choisis un mot de passe sécurisé pour ton compte."
       badgeText="Sécurité renforcée"
     >
       <form onSubmit={handleSubmit} className="space-y-4">

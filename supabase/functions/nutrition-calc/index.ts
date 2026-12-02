@@ -10,6 +10,7 @@
 // meal-plan-generate can call it in-process (same Deno isolate) without an
 // extra HTTP hop — this file is just the HTTP-facing wrapper.
 import { corsHeaders } from "../_shared/cors.ts";
+import { errorResponse } from "../_shared/errors.ts";
 import { getUserClient, getUserId } from "../_shared/auth.ts";
 import { calcMealTotals, type IngredientInput } from "../_shared/nutritionCalc.ts";
 
@@ -45,7 +46,6 @@ Deno.serve(async (req: Request) => {
     const result = await calcMealTotals(client, ingredients);
     return new Response(JSON.stringify(result), { headers: { ...corsHeaders, "content-type": "application/json" } });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return new Response(JSON.stringify({ error: message }), { status: 500, headers: { ...corsHeaders, "content-type": "application/json" } });
+    return errorResponse("nutrition-calc", err);
   }
 });

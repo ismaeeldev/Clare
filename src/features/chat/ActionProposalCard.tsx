@@ -217,7 +217,7 @@ async function commitProposal(actionType: ActionType, fields: Record<string, unk
         mergedJours.push(added as Record<string, unknown>);
       }
 
-      await acceptWeeklyPlan(userId, weekStart, current.summary ?? {}, { jours: mergedJours }, "claude-sonnet-4-5");
+      await acceptWeeklyPlan(userId, weekStart, current.summary ?? {}, { jours: mergedJours }, "claude-sonnet-4-6");
       return;
     }
     case "create_idea": {

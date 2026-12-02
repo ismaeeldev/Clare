@@ -1,15 +1,17 @@
 import { BackButton } from "@/components/ui/BackButton";
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { AlertBox } from "@/components/ui/AlertBox";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { TypeDot } from "@/components/ui/TypeDot";
 import { callEdgeFunction } from "@/lib/edgeFunctions";
+import { sanitizeBrief } from "@/lib/plainText";
+import { buildShoppingList } from "@/lib/shoppingList";
 import { calculerCoherence } from "@/lib/calculerCoherence";
-import { todayKey, getWeekStart, dateKey } from "@/lib/dateUtils";
-import { saveLocal } from "@/lib/localStoragePlaceholder";
-import { acceptWeeklyPlan } from "@/lib/weeklyPlanRepo";
+import { todayKey, getWeekStart, dateKey, briefWeekOffset } from "@/lib/dateUtils";
+import { acceptWeeklyPlan, syncPlanTasks } from "@/lib/weeklyPlanRepo";
 
 /**
  * PrepDimancheSkeleton — shaped to match the real intro-step layout (navy
@@ -48,7 +50,7 @@ function PrepDimancheSkeleton() {
     </div>
   );
 }
-import type { PrepDimancheBrief, PrepDimancheBriefEntry, PrepDimancheForm, PrepDimancheScreenProps } from "./types";
+import type { PrepDimancheBrief, PrepDimancheForm, PrepDimancheScreenProps } from "./types";
 
 const CHARGE_OPTIONS = [
   { val: "légère", label: "😌 Légère — peu de RDV" },
@@ -57,7 +59,7 @@ const CHARGE_OPTIONS = [
   { val: "intense", label: "🔥 Intense — semaine critique" },
 ];
 
-const PROGRESS_LABELS = ["Analyse ton agenda et tes priorités", "Construit ton planning 1-3-5 jour par jour", "Prépare ta liste de courses"];
+const PROGRESS_LABELS = ["Analyse ton agenda et tes priorités", "Construit ton planning 1-3-5 jour par jour", "Relie ton plan repas et tes tâches"];
 
 /**
  * PrepDimancheScreen — extracted from App.jsx's PrepDimanche component
@@ -66,7 +68,7 @@ const PROGRESS_LABELS = ["Analyse ton agenda et tes priorités", "Construit ton 
  * (résumé/priorités/miroir/ne_pas_faire/finances/motivation/courses in
  * call 1, day-by-day 1-3-5 planning in call 2) all preserved verbatim.
  */
-export function PrepDimancheScreen({ userId, profile, journal, agenda, finances, focusLog = [], routine = {}, onBack, onBriefSaved, loading: loadingData = false }: PrepDimancheScreenProps) {
+export function PrepDimancheScreen({ userId, profile, journal, agenda, finances, focusLog = [], routine = {}, onBack, loading: loadingData = false, acceptedPlan = null, plannedMeals = [], persons = 1 }: PrepDimancheScreenProps) {
   const [step, setStep] = useState(0); // 0 = intro, 1 = questions, 2 = génération, 3 = résultat
   const [form, setForm] = useState<PrepDimancheForm>({
     chargeSemaine: "normale",
@@ -79,6 +81,24 @@ export function PrepDimancheScreen({ userId, profile, journal, agenda, finances,
   const [accepting, setAccepting] = useState(false);
   const [accepted, setAccepted] = useState(false);
   const [acceptError, setAcceptError] = useState("");
+  const [acceptedInfo, setAcceptedInfo] = useState<{ version: number; createdAt: string } | null>(null);
+  const [tasksAdded, setTasksAdded] = useState<number | null>(null);
+  const [syncWarning, setSyncWarning] = useState("");
+
+  // Coming back to this screen (or arriving from Home's "Brief complet")
+  // shows the accepted plan of the planned week instead of a blank form.
+  // (State derived during render, React's documented "adjust state on prop
+  // change" pattern — an effect here would flash the blank form first.)
+  const [hydratedPlanId, setHydratedPlanId] = useState<string | null>(null);
+  if (acceptedPlan && acceptedPlan.id !== hydratedPlanId && brief === null && step === 0) {
+    const summary = (acceptedPlan.summary ?? {}) as Record<string, unknown>;
+    const plan = (acceptedPlan.plan ?? {}) as { jours?: PrepDimancheBrief["jours"] };
+    setHydratedPlanId(acceptedPlan.id);
+    setBrief(sanitizeBrief({ ...(summary as PrepDimancheBrief), jours: plan.jours ?? [], week_start: acceptedPlan.week_start }));
+    setAccepted(true);
+    setAcceptedInfo({ version: acceptedPlan.version, createdAt: acceptedPlan.created_at });
+    setStep(3);
+  }
 
   const set = <K extends keyof PrepDimancheForm>(k: K, v: PrepDimancheForm[K]) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -128,6 +148,9 @@ export function PrepDimancheScreen({ userId, profile, journal, agenda, finances,
     setStep(2);
     setLoading(true);
     setAccepted(false);
+    setAcceptedInfo(null);
+    setTasksAdded(null);
+    setSyncWarning("");
     setAcceptError("");
 
     try {
@@ -148,20 +171,15 @@ export function PrepDimancheScreen({ userId, profile, journal, agenda, finances,
         // DB work and response serialization.
         110000
       );
-      setBrief(parsed);
-      // Legacy local slot — no longer the source of truth (HomeRoute reads
-      // the real weekly_plans row via weeklyPlanRepo.fetchAcceptedPlan
-      // instead, per this step's fix), kept only so any other lingering
-      // reader of this key during the transition doesn't see nothing.
-      const briefEntry: PrepDimancheBriefEntry = { date: todayKey(), data: parsed, type: "brief_dimanche" };
-      await saveLocal("clare_dernier_brief", briefEntry);
-      onBriefSaved(briefEntry);
-    } catch {
+      const cleanBrief = sanitizeBrief(parsed);
+      setBrief(cleanBrief);
+    } catch (e) {
       // erreur is only ever used as a boolean flag to switch the UI into
       // its error branch — its value itself is never rendered verbatim
       // (see the erreur block below), so no raw error message is stored.
       setBrief({
-        resume: "La génération a échoué — réessaie.",
+        // The server returns a safe, friendly message per failure class.
+        resume: e instanceof Error && e.message ? e.message : "La génération a échoué — réessaie.",
         priorites: [],
         jours: [],
         courses: [],
@@ -188,11 +206,21 @@ export function PrepDimancheScreen({ userId, profile, journal, agenda, finances,
     setAccepting(true);
     setAcceptError("");
     try {
-      const weekStartKey = dateKey(getWeekStart());
+      // The week the brief is FOR (computed by the server: Fri-Sun prepare the next week).
+      const weekStartKey = brief.week_start ?? dateKey(getWeekStart(briefWeekOffset()));
       const { erreur: _erreur, jours, ...summary } = brief;
       void _erreur;
-      await acceptWeeklyPlan(userId, weekStartKey, summary, { jours: jours ?? [] }, "claude-sonnet-4-5");
+      const row = await acceptWeeklyPlan(userId, weekStartKey, summary, { jours: jours ?? [] }, "claude-sonnet-4-6");
       setAccepted(true);
+      setAcceptedInfo({ version: row.version, createdAt: row.created_at });
+      // Link the plan to the rest of the app: the day's big/medium tasks
+      // become real tasks (Agenda list + Mode focus). Non-fatal: the plan
+      // itself is already saved.
+      try {
+        setTasksAdded(await syncPlanTasks(userId, weekStartKey, jours ?? []));
+      } catch {
+        setSyncWarning("Plan accepté, mais ses tâches n'ont pas pu être ajoutées à l'agenda. Réessaie plus tard.");
+      }
     } catch (e) {
       setAcceptError(e instanceof Error ? e.message : "L'acceptation a échoué — réessaie.");
     } finally {
@@ -226,7 +254,7 @@ export function PrepDimancheScreen({ userId, profile, journal, agenda, finances,
           <>
             <Card className="bg-gold-soft" style={{ borderColor: "color-mix(in srgb, var(--color-gold) 31%, transparent)" }}>
               <p className="m-0 text-sm text-text" style={{ lineHeight: 1.7 }}>
-                Prends 3 minutes maintenant. Claré analyse ta semaine complète et te prépare tout d'un coup — repas, courses, alertes, priorités. Tu n'auras presque plus à toucher l'app jusqu'à dimanche prochain.
+                Prends 3 minutes maintenant. Claré analyse ta semaine et te prépare priorités, alertes et tâches jour par jour, reliées à ton agenda. Les repas et la liste de courses viennent de ton plan repas (Nutrition).
               </p>
             </Card>
 
@@ -285,7 +313,7 @@ export function PrepDimancheScreen({ userId, profile, journal, agenda, finances,
                 id="prep-objectif"
                 value={form.objectifPrincipal}
                 onChange={(e) => set("objectifPrincipal", e.target.value)}
-                placeholder="ex : finaliser la landing CourtierTravaux"
+                placeholder="ex : finaliser mon offre commerciale"
                 className="box-border w-full rounded-[10px] bg-bg px-[14px] py-3 font-ui text-sm text-text"
                 style={{ border: `1.5px solid ${form.objectifPrincipal ? "var(--color-navy)" : "var(--color-border)"}` }}
               />
@@ -337,7 +365,7 @@ export function PrepDimancheScreen({ userId, profile, journal, agenda, finances,
                 </div>
               ))}
             </div>
-            <p className="mt-5 text-[11px] text-text-muted">2 analyses en parallèle — 20 à 40 secondes</p>
+            <p className="mt-5 text-[11px] text-text-muted">2 analyses en parallèle — environ 1 minute (jusqu'à 1 min 30)</p>
           </div>
         )}
 
@@ -362,6 +390,7 @@ export function PrepDimancheScreen({ userId, profile, journal, agenda, finances,
           <>
             <Card className="bg-green-soft" style={{ borderColor: "color-mix(in srgb, var(--color-green) 25%, transparent)" }}>
               <p className="m-0 text-[13px] font-bold text-green-text">✅ Ta semaine est prête. Tu peux relâcher la pression.</p>
+              {brief.week_label && <p className="mt-1 text-[12px] font-semibold text-green-text">📅 Semaine {brief.week_label}</p>}
               {brief.resume && (
                 <p className="mt-2 text-[13px] text-text" style={{ lineHeight: 1.6 }}>
                   {brief.resume}
@@ -386,7 +415,7 @@ export function PrepDimancheScreen({ userId, profile, journal, agenda, finances,
             <Card className="border-none" style={{ background: "linear-gradient(135deg, var(--color-navy), var(--navy-700))" }}>
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="mb-1 text-[10px] font-bold text-gold" style={{ letterSpacing: "0.07em" }}>
+                  <p className="mb-1 text-[11px] font-bold text-gold" style={{ letterSpacing: "0.07em" }}>
                     SCORE DE COHÉRENCE
                   </p>
                   <p className="m-0 text-[11px] text-white/70">{coherence.axes.map((a) => `${a.icon} ${a.score}`).join("  ·  ")}</p>
@@ -464,7 +493,7 @@ export function PrepDimancheScreen({ userId, profile, journal, agenda, finances,
 
                     {j.tache_1 && (
                       <div className="mb-2 rounded-[10px] bg-navy px-3 py-2.5">
-                        <p className="mb-0.5 text-[10px] font-bold text-gold" style={{ letterSpacing: "0.06em" }}>
+                        <p className="mb-0.5 text-[11px] font-bold text-gold" style={{ letterSpacing: "0.06em" }}>
                           ① GRANDE TÂCHE
                         </p>
                         <p className="m-0 text-[13px] font-semibold text-white">{j.tache_1}</p>
@@ -473,12 +502,12 @@ export function PrepDimancheScreen({ userId, profile, journal, agenda, finances,
 
                     {j.taches_3 && j.taches_3.length > 0 && (
                       <div className="mb-2">
-                        <p className="mb-[5px] text-[10px] font-bold text-meta" style={{ letterSpacing: "0.06em" }}>
+                        <p className="mb-[5px] text-[11px] font-bold text-meta" style={{ letterSpacing: "0.06em" }}>
                           ③ TÂCHES IMPORTANTES
                         </p>
                         {j.taches_3.map((t, ti) => (
                           <div key={ti} className="flex items-center gap-2 py-[3px]">
-                            <div className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] bg-gold-soft text-[10px] font-extrabold text-gold-text">{ti + 1}</div>
+                            <div className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] bg-gold-soft text-[11px] font-extrabold text-gold-text">{ti + 1}</div>
                             <span className="text-xs text-text">{t}</span>
                           </div>
                         ))}
@@ -487,7 +516,7 @@ export function PrepDimancheScreen({ userId, profile, journal, agenda, finances,
 
                     {j.taches_5 && j.taches_5.length > 0 && (
                       <div className="mb-2">
-                        <p className="mb-[5px] text-[10px] font-bold text-meta" style={{ letterSpacing: "0.06em" }}>
+                        <p className="mb-[5px] text-[11px] font-bold text-meta" style={{ letterSpacing: "0.06em" }}>
                           ⑤ PETITES TÂCHES
                         </p>
                         <div className="flex flex-wrap gap-[5px]">
@@ -501,27 +530,43 @@ export function PrepDimancheScreen({ userId, profile, journal, agenda, finances,
                     )}
 
                     <div className="flex gap-3 border-t border-border pt-2 text-xs">
-                      <span className="text-meta">☀️ {j.repasMidi}</span>
-                      <span className="text-meta">🌙 {j.repasSoir}</span>
+                      {j.repasMidi && <span className="text-meta">☀️ {j.repasMidi}</span>}
+                      {j.repasSoir && <span className="text-meta">🌙 {j.repasSoir}</span>}
                     </div>
                   </Card>
                 ))}
               </div>
             )}
 
-            {brief.courses && brief.courses.length > 0 && (
+            {plannedMeals.length > 0 ? (
               <Card>
                 <h3 className="mb-2.5 text-xs font-bold uppercase text-meta" style={{ letterSpacing: "0.07em" }}>
-                  🛒 Liste de courses
+                  🛒 Liste de courses (ton plan repas, {persons} pers.)
                 </h3>
                 <div className="flex flex-col gap-1.5">
-                  {brief.courses.map((c, i) => (
-                    <div key={i} className="flex items-center gap-2">
-                      <div className="h-[6px] w-[6px] shrink-0 rounded-full bg-green" />
-                      <span className="text-[13px] text-text">{c}</span>
-                    </div>
-                  ))}
+                  {buildShoppingList(plannedMeals, persons)
+                    .slice(0, 14)
+                    .map((c) => (
+                      <div key={c.key} className="flex items-center gap-2">
+                        <div className="h-[6px] w-[6px] shrink-0 rounded-full bg-green" />
+                        <span className="text-[13px] text-text">
+                          {c.name} <span className="text-meta">({c.quantityLabel})</span>
+                        </span>
+                      </div>
+                    ))}
                 </div>
+                <Link to="/nutrition" className="mt-2.5 inline-flex min-h-9 items-center text-[12px] font-bold text-green-text">
+                  Voir la liste complète dans Nutrition →
+                </Link>
+              </Card>
+            ) : (
+              <Card className="bg-gold-soft" style={{ borderColor: "color-mix(in srgb, var(--color-gold) 31%, transparent)" }}>
+                <p className="m-0 text-[13px] text-text" style={{ lineHeight: 1.6 }}>
+                  🍽️ Pas encore de plan repas pour cette semaine. Génère-le dans Nutrition : tes repas et ta liste de courses apparaîtront ici, sans contradiction avec ce plan.
+                </p>
+                <Link to="/nutrition" className="mt-2 inline-flex min-h-9 items-center text-[12px] font-bold text-green-text">
+                  Générer mon plan repas →
+                </Link>
               </Card>
             )}
 
@@ -530,14 +575,22 @@ export function PrepDimancheScreen({ userId, profile, journal, agenda, finances,
             {brief.motivation && (
               <Card className="border-none bg-navy">
                 <p className="m-0 text-center text-sm italic text-gold" style={{ lineHeight: 1.7 }}>
-                  "{brief.motivation}"
+                  {brief.motivation}
                 </p>
               </Card>
             )}
 
             {accepted ? (
               <Card className="bg-green-soft" style={{ borderColor: "color-mix(in srgb, var(--color-green) 25%, transparent)" }}>
-                <p className="m-0 text-[13px] font-bold text-green-text">✅ Plan accepté — c'est ton plan officiel pour cette semaine.</p>
+                <p className="m-0 text-[13px] font-bold text-green-text">
+                  ✅ Plan accepté{acceptedInfo ? ` (version ${acceptedInfo.version})` : ""} — c'est ton plan officiel pour cette semaine.
+                </p>
+                {tasksAdded !== null && tasksAdded > 0 && (
+                  <p className="mt-1.5 text-[12px] text-text-mid">
+                    {tasksAdded} tâches ajoutées à ton agenda et à Mode focus. <Link to="/agenda" className="font-bold text-green-text">Voir l'agenda →</Link>
+                  </p>
+                )}
+                {syncWarning && <p className="mt-1.5 text-[12px] text-red-text">{syncWarning}</p>}
               </Card>
             ) : (
               <>
@@ -549,7 +602,7 @@ export function PrepDimancheScreen({ userId, profile, journal, agenda, finances,
             )}
 
             <Button variant="secondary" onClick={() => setStep(1)} className="w-full">
-              Modifier et régénérer
+              {accepted ? "Préparer une nouvelle version" : "Modifier et régénérer"}
             </Button>
           </>
         )}

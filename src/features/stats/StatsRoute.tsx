@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useAuth } from "@/hooks/useAuth";
 import { loadProfile } from "@/lib/profileRepo";
+import { workoutStatusToSport } from "@/lib/sport";
 import { fetchEntries, fetchFinanceEntries } from "@/lib/journalRepo";
 import { fetchFocusLog } from "@/lib/focusRepo";
 import { fetchTasksByIds } from "@/lib/agendaRepo";
@@ -61,7 +62,7 @@ export function StatsRoute() {
       );
 
       if (savedProfile) {
-        setProfile({ prenom: savedProfile.form.prenom, objectifCA: savedProfile.form.objectifCA });
+        setProfile({ prenom: savedProfile.form.prenom, objectifCA: savedProfile.form.objectifCA, sport: savedProfile.form.sport });
       }
 
       setJournal(
@@ -69,7 +70,7 @@ export function StatsRoute() {
           date: j.entry_date,
           energie: j.energy ?? undefined,
           humeur: j.mood ?? undefined,
-          sport: j.workout_status ?? undefined,
+          sport: workoutStatusToSport(j.workout_status),
           revenus: j.revenue ?? undefined,
           depenses: j.expenses ?? undefined,
           texte: j.text_content ?? undefined,

@@ -1,5 +1,7 @@
 import type { BuildSystemPromptAgendaItem, BuildSystemPromptFinances, BuildSystemPromptProfile, BuildSystemPromptRoutine } from "@/lib/buildSystemPrompt";
 import type { CoherenceFocusLogEntry, CoherenceJournalEntry } from "@/lib/calculerCoherence";
+import type { MealPlanRow } from "@/lib/nutritionRepo";
+import type { WeeklyPlanRow } from "@/lib/weeklyPlanRepo";
 
 /**
  * PrepDimanche screen types — extracted from App.jsx's PrepDimanche
@@ -33,6 +35,10 @@ export interface PrepDimancheBrief {
   motivation?: string;
   courses?: string[];
   jours?: PrepDimancheJour[];
+  /** Computed server-side (never model-written): Monday/Sunday of the planned week and its French label. */
+  week_start?: string;
+  week_end?: string;
+  week_label?: string;
   erreur?: string;
 }
 
@@ -55,6 +61,13 @@ export interface PrepDimancheScreenProps {
   focusLog?: CoherenceFocusLogEntry[];
   routine?: BuildSystemPromptRoutine;
   onBack: () => void;
-  onBriefSaved: (entry: PrepDimancheBriefEntry) => void;
+  /** @deprecated plans are persisted by the screen itself (weekly_plans + tasks); kept so older callers still compile. */
+  onBriefSaved?: (entry: PrepDimancheBriefEntry) => void;
   loading?: boolean;
+  /** The accepted plan of the week being prepared, if any (shown instead of a blank form). */
+  acceptedPlan?: WeeklyPlanRow | null;
+  /** Meal plan of the planned week (from Nutrition) — source of the shopping list; meals are never invented here. */
+  plannedMeals?: MealPlanRow[];
+  /** Household size (meal quantities are per person). */
+  persons?: number;
 }

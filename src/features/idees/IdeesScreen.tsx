@@ -44,7 +44,7 @@ function IdeeCard({ i, onRemove, removing }: { i: IdeaRow; onRemove: (id: string
           </p>
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <span
-              className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[10px] font-bold ${
+              className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-bold ${
                 i.category === "pro"
                   ? "bg-navy/10 text-navy"
                   : "bg-amber-soft text-amber-text"
@@ -55,19 +55,19 @@ function IdeeCard({ i, onRemove, removing }: { i: IdeaRow; onRemove: (id: string
             </span>
 
             {i.linked_project && (
-              <span className="inline-flex items-center gap-1 rounded-lg bg-gold/10 px-2 py-0.5 text-[10px] font-bold text-gold-text border border-gold/20 max-w-full break-words">
+              <span className="inline-flex items-center gap-1 rounded-lg bg-gold/10 px-2 py-0.5 text-[11px] font-bold text-gold-text border border-gold/20 max-w-full break-words">
                 <Folder className="h-3 w-3 shrink-0 text-gold" />
                 {i.linked_project}
               </span>
             )}
 
-            <span className="inline-flex items-center gap-1 text-[10px] font-medium text-meta">
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-meta">
               <Clock className="h-3 w-3" />
               {new Date(i.created_at).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}
             </span>
 
             {i.source === "brain_dump" && (
-              <span className="inline-flex items-center gap-1 rounded-lg bg-purple-soft px-2 py-0.5 text-[10px] font-bold text-purple-text">
+              <span className="inline-flex items-center gap-1 rounded-lg bg-purple-soft px-2 py-0.5 text-[11px] font-bold text-purple-text">
                 <Sparkles className="h-2.5 w-2.5" />
                 via vide-tête
               </span>
@@ -239,7 +239,7 @@ export function IdeesScreen({
                   <Lightbulb className="h-4 w-4 text-gold" />
                   Capture Rapide
                 </label>
-                <span className="inline-flex items-center gap-1 rounded-full bg-gold/10 px-2 py-0.5 text-[10px] font-bold text-gold-text">
+                <span className="inline-flex items-center gap-1 rounded-full bg-gold/10 px-2 py-0.5 text-[11px] font-bold text-gold-text">
                   <Sparkles className="h-3 w-3" /> Auto-classement IA
                 </span>
               </div>
@@ -315,7 +315,7 @@ export function IdeesScreen({
                       <Lightbulb className="h-4 w-4" />
                     </div>
                     <div>
-                      <p className="text-[10px] font-semibold text-meta">Total</p>
+                      <p className="text-[11px] font-semibold text-meta">Total</p>
                       <p className="font-extrabold text-navy text-sm">{ideas.length}</p>
                     </div>
                   </div>
@@ -325,7 +325,7 @@ export function IdeesScreen({
                       <Folder className="h-4 w-4" />
                     </div>
                     <div>
-                      <p className="text-[10px] font-semibold text-meta">Projets</p>
+                      <p className="text-[11px] font-semibold text-meta">Projets</p>
                       <p className="font-extrabold text-gold-text text-sm">{uniqueProjectsCount}</p>
                     </div>
                   </div>
@@ -335,7 +335,7 @@ export function IdeesScreen({
                       <Briefcase className="h-4 w-4" />
                     </div>
                     <div>
-                      <p className="text-[10px] font-semibold text-meta">Pro</p>
+                      <p className="text-[11px] font-semibold text-meta">Pro</p>
                       <p className="font-extrabold text-navy text-sm">{countPro}</p>
                     </div>
                   </div>
@@ -345,7 +345,7 @@ export function IdeesScreen({
                       <Home className="h-4 w-4" />
                     </div>
                     <div>
-                      <p className="text-[10px] font-semibold text-meta">Perso</p>
+                      <p className="text-[11px] font-semibold text-meta">Perso</p>
                       <p className="font-extrabold text-amber-text text-sm">{countPerso}</p>
                     </div>
                   </div>
@@ -396,7 +396,7 @@ export function IdeesScreen({
                             )}
                             <span className="relative z-10">{icon}</span>
                             <span className="relative z-10">{label}</span>
-                            <span className={`relative z-10 rounded-full px-1.5 py-0.2 text-[10px] font-extrabold ${active ? "bg-navy/10 text-navy" : "bg-white/60 text-meta"}`}>
+                            <span className={`relative z-10 rounded-full px-1.5 py-0.2 text-[11px] font-extrabold ${active ? "bg-navy/10 text-navy" : "bg-white/60 text-meta"}`}>
                               {count}
                             </span>
                           </button>
@@ -443,7 +443,7 @@ export function IdeesScreen({
                           {projet}
                         </h3>
                       </div>
-                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-meta">
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-meta">
                         {items.length} {items.length > 1 ? "idées" : "idée"}
                       </span>
                     </div>
@@ -469,7 +469,7 @@ export function IdeesScreen({
                             Autres idées
                           </h3>
                         </div>
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-meta">
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-meta">
                           {sansProjet.length} {sansProjet.length > 1 ? "idées" : "idée"}
                         </span>
                       </div>

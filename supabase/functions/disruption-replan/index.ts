@@ -14,8 +14,9 @@
 // migration (weeklyPlanRepo.ts) first, this function is what depended on
 // it.
 import { corsHeaders } from "../_shared/cors.ts";
+import { errorResponse } from "../_shared/errors.ts";
 import { getUserClient, getUserId } from "../_shared/auth.ts";
-import { callClaudeStructured, logTokenUsage } from "../_shared/claude.ts";
+import { callClaudeStructured, logTokenUsage, CLAUDE_MODEL } from "../_shared/claude.ts";
 import { checkDailyMessageLimit } from "../_shared/rateLimit.ts";
 import { getWeekStartKey } from "../_shared/weekDates.ts";
 import { checkEntitlement } from "../_shared/entitlement.ts";
@@ -153,7 +154,7 @@ Produis le diff minimal nécessaire pour réajuster le plan suite à cet imprév
           explanation: parsed.explanation,
           status: "proposed",
           prompt_version: PROMPT_VERSION,
-          model_id: "claude-sonnet-4-5",
+          model_id: CLAUDE_MODEL,
           idempotency_key: replanIdempotencyKey,
         })
         .select("id, action_type, proposed_fields, explanation")
@@ -164,7 +165,6 @@ Produis le diff minimal nécessaire pour réajuster le plan suite à cet imprév
 
     return new Response(JSON.stringify({ proposal: proposalRow }), { headers: { ...corsHeaders, "content-type": "application/json" } });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return new Response(JSON.stringify({ error: message }), { status: 500, headers: { ...corsHeaders, "content-type": "application/json" } });
+    return errorResponse("disruption-replan", err);
   }
 });

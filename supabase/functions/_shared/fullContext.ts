@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { addDaysToKey, monthStartKeyParis, parisTimeLabel, todayParisKey } from "./weekDates.ts";
+import { parisDateParts } from "./dateContext.ts";
 import type { AgendaItem, Finances, JournalEntry, Lieu, Profile } from "./buildSystemPrompt.ts";
 
 /**
@@ -20,11 +22,10 @@ export interface FullContext {
 }
 
 export async function buildFullContext(client: SupabaseClient, userId: string): Promise<FullContext> {
-  const sevenDaysAgo = new Date();
-  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-  const monthStart = new Date();
-  monthStart.setDate(1);
-  monthStart.setHours(0, 0, 0, 0);
+  // Europe/Paris keys (the Edge runtime is UTC; see weekDates.ts).
+  const todayKey = todayParisKey();
+  const sevenDaysAgoKey = addDaysToKey(todayKey, -7);
+  const monthStartKey = monthStartKeyParis();
   const now = new Date();
   const sevenDaysAhead = new Date();
   sevenDaysAhead.setDate(sevenDaysAhead.getDate() + 7);
@@ -35,7 +36,7 @@ export async function buildFullContext(client: SupabaseClient, userId: string): 
       .from("journal_entries")
       .select("entry_date, energy, mood, workout_status, revenue, expenses, text_content")
       .eq("user_id", userId)
-      .gte("entry_date", sevenDaysAgo.toISOString().split("T")[0])
+      .gte("entry_date", sevenDaysAgoKey)
       .order("entry_date", { ascending: true }),
     client
       .from("calendar_items")
@@ -44,8 +45,8 @@ export async function buildFullContext(client: SupabaseClient, userId: string): 
       .gte("starts_at", now.toISOString())
       .lt("starts_at", sevenDaysAhead.toISOString())
       .order("starts_at", { ascending: true }),
-    client.from("finance_entries").select("amount").eq("user_id", userId).eq("type", "revenue").gte("entry_date", monthStart.toISOString().split("T")[0]),
-    client.from("finance_entries").select("amount").eq("user_id", userId).eq("type", "expense").gte("entry_date", monthStart.toISOString().split("T")[0]),
+    client.from("finance_entries").select("amount").eq("user_id", userId).eq("type", "revenue").gte("entry_date", monthStartKey),
+    client.from("finance_entries").select("amount").eq("user_id", userId).eq("type", "expense").gte("entry_date", monthStartKey),
   ]);
 
   const p = profileRes.data as Record<string, unknown> | null;
@@ -85,8 +86,8 @@ export async function buildFullContext(client: SupabaseClient, userId: string): 
   const agenda: AgendaItem[] = (agendaRes.data ?? []).map((a) => {
     const d = new Date(a.starts_at as string);
     return {
-      date: d.toISOString().split("T")[0],
-      heure: d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }),
+      date: parisDateParts(d).iso,
+      heure: parisTimeLabel(d),
       titre: a.title as string,
       type: "rdv",
     };

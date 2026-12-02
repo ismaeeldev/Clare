@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ArrowRight, Eye, EyeOff, Loader2, Lock, Mail, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { PricingNote } from "@/features/legal/PricingNote";
 import { InlineError } from "@/components/ui/InlineError";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { apiCall, ApiTimeoutError } from "@/lib/apiClient";
@@ -78,8 +79,8 @@ export function SignInScreen() {
   return (
     <AuthLayout
       title="Bienvenue"
-      subtitle="Connectez-vous à votre espace Claré d'excellence."
-      badgeText="Espace Membre"
+      subtitle="Connecte-toi à ton espace Claré."
+      badgeText="Ton assistant perso"
     >
       <form onSubmit={handleSubmit} className="space-y-4.5">
         {/* Email Field */}
@@ -185,6 +186,8 @@ export function SignInScreen() {
           </div>
         )}
       </form>
+
+      <PricingNote className="mt-5" />
 
       {/* Footer Switcher */}
       <div className="mt-8 border-t border-border/70 pt-5 text-center">

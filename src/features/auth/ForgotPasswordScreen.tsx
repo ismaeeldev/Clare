@@ -107,7 +107,7 @@ export function ForgotPasswordScreen() {
     return (
       <AuthLayout
         title="Lien envoyé"
-        subtitle="Consultez votre messagerie pour réinitialiser votre accès"
+        subtitle="Consulte ta messagerie pour réinitialiser ton accès"
         badgeText="Sécurité du compte"
       >
         <div className="text-center">
@@ -124,7 +124,7 @@ export function ForgotPasswordScreen() {
           </div>
 
           <p className="mt-4 text-caption text-meta">
-            Le lien reste valide pendant un temps limité. Pensez à vérifier votre dossier de courriers indésirables (spams).
+            Le lien reste valide pendant un temps limité. Pense à vérifier ton dossier de courriers indésirables (spams).
           </p>
 
           {/* Resend Section */}
@@ -187,7 +187,7 @@ export function ForgotPasswordScreen() {
   return (
     <AuthLayout
       title="Mot de passe oublié"
-      subtitle="Recevez un lien direct pour réinitialiser votre accès à Claré."
+      subtitle="Reçois un lien direct pour réinitialiser ton accès à Claré."
       badgeText="Récupération d'accès"
     >
       <form onSubmit={handleSubmit} className="space-y-4.5">
@@ -197,7 +197,7 @@ export function ForgotPasswordScreen() {
             htmlFor="forgot-email"
             className="mb-1.5 block text-label font-bold uppercase tracking-[0.06em] text-meta"
           >
-            Votre Adresse Email
+            Ton adresse email
           </label>
           <div className="relative">
             <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-text-light">

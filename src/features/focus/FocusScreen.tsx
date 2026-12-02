@@ -9,7 +9,7 @@ import { callEdgeFunction } from "@/lib/edgeFunctions";
 import { saveFocusSession } from "@/lib/focusRepo";
 import { loadLocal, saveLocal } from "@/lib/localStoragePlaceholder";
 import { useEntitlement } from "@/hooks/useEntitlement";
-import type { Task } from "@/lib/agendaRepo";
+import { createTask, type Task } from "@/lib/agendaRepo";
 import type { FocusScreenProps, FocusSession } from "./types";
 
 type FocusPhase = "setup" | "active" | "bilan";
@@ -76,6 +76,27 @@ export function FocusScreen({ userId, openTasks, onSessionDone, loading: loading
   const { entitled: aiEntitled } = useEntitlement();
   const [phase, setPhase] = useState<FocusPhase>("setup");
   const [selectedTask, setSelectedTask] = useState<Task | null>(null);
+  // Client test E4: a free task could not be typed, only picked from existing ones.
+  const [extraTasks, setExtraTasks] = useState<Task[]>([]);
+  const [freeTitle, setFreeTitle] = useState("");
+  const [creatingFree, setCreatingFree] = useState(false);
+  const [freeError, setFreeError] = useState("");
+  const addFreeTask = async () => {
+    const title = freeTitle.trim();
+    if (!title || creatingFree) return;
+    setCreatingFree(true);
+    setFreeError("");
+    try {
+      const created = await createTask(userId, { title });
+      setExtraTasks((prev) => [...prev, created]);
+      setSelectedTask(created);
+      setFreeTitle("");
+    } catch {
+      setFreeError("Impossible d'ajouter la tâche — réessaie.");
+    } finally {
+      setCreatingFree(false);
+    }
+  };
   const [duree, setDuree] = useState(90);
   const [remaining, setRemaining] = useState(0);
   const [aiMsg, setAiMsg] = useState("");
@@ -236,13 +257,13 @@ export function FocusScreen({ userId, openTasks, onSessionDone, loading: loading
               <label className="mb-3 block text-xs font-bold uppercase tracking-wider text-meta">
                 Sur quelle tâche tu travailles ?
               </label>
-              {openTasks.length === 0 && loadError ? (
+              {openTasks.length === 0 && extraTasks.length === 0 && loadError ? (
                 <InlineError message={loadError} onRetry={onRetryLoad} />
-              ) : openTasks.length === 0 ? (
-                <EmptyState icon="📋" title="Aucune tâche ouverte" description="Ajoute une tâche depuis l'Agenda pour démarrer une session focus." />
+              ) : openTasks.length === 0 && extraTasks.length === 0 ? (
+                <EmptyState icon="📋" title="Aucune tâche ouverte" description="Tape ta tâche ci-dessous pour démarrer une session focus." />
               ) : (
                 <div className="flex flex-col gap-2">
-                  {openTasks.map((task) => {
+                  {[...openTasks, ...extraTasks.filter((x) => !openTasks.some((o) => o.id === x.id))].map((task) => {
                     const isSelected = selectedTask?.id === task.id;
                     return (
                       <button
@@ -264,6 +285,26 @@ export function FocusScreen({ userId, openTasks, onSessionDone, loading: loading
                   })}
                 </div>
               )}
+              <form
+                className="mt-3 flex items-center gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void addFreeTask();
+                }}
+              >
+                <input
+                  value={freeTitle}
+                  onChange={(e) => setFreeTitle(e.target.value)}
+                  aria-label="Nouvelle tâche pour cette session"
+                  placeholder="Ou tape une nouvelle tâche…"
+                  maxLength={140}
+                  className="min-h-11 flex-1 rounded-xl border border-border bg-white px-3 font-ui text-[16px] text-text placeholder:text-text-muted outline-none focus:border-navy"
+                />
+                <button type="submit" disabled={!freeTitle.trim() || creatingFree} className="min-h-11 cursor-pointer rounded-xl bg-navy px-4 font-ui text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40">
+                  {creatingFree ? "…" : "Ajouter"}
+                </button>
+              </form>
+              {freeError && <p className="mt-2 text-xs text-red-text">{freeError}</p>}
             </Card>
 
             <Card>

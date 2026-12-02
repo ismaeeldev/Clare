@@ -207,7 +207,7 @@ export function RoutineScreen({ userId, onRoutineUpdated }: RoutineScreenProps) 
                           {active ? "✓" : ""}
                         </div>
                         <span className={`text-[13px] font-semibold ${active ? "text-white" : "text-text"}`}>{tache}</span>
-                        {active && <span className="ml-auto text-[10px] font-bold text-gold">ACTIF</span>}
+                        {active && <span className="ml-auto text-[11px] font-bold text-gold">ACTIF</span>}
                       </button>
                     );
                   })}

@@ -7,6 +7,7 @@ import { loadProfile } from "@/lib/profileRepo";
 import { fetchEntries, fetchFinanceEntries } from "@/lib/journalRepo";
 import { fetchWeekCalendarItems } from "@/lib/agendaRepo";
 import { fetchAcceptedPlan } from "@/lib/weeklyPlanRepo";
+import { workoutStatusToSport } from "@/lib/sport";
 import { fetchUnreadCount } from "@/lib/notificationsRepo";
 import { getWeekStart, getWeekEnd, dateKey } from "@/lib/dateUtils";
 import { callEdgeFunction } from "@/lib/edgeFunctions";
@@ -71,20 +72,24 @@ export function HomeRoute() {
           fetchEntries(user.id, 30).catch(() => []),
           fetchWeekCalendarItems(user.id, weekStart.toISOString(), weekEnd.toISOString()).catch(() => []),
           fetchFinanceEntries(user.id, 100).catch(() => []),
-          fetchAcceptedPlan(user.id, weekStartKey).catch(() => null),
+          // Current week's accepted plan, else next week's (a Friday-Sunday
+          // preparation is saved under the upcoming week).
+          fetchAcceptedPlan(user.id, weekStartKey)
+            .then((current) => current ?? fetchAcceptedPlan(user.id, dateKey(getWeekStart(1))))
+            .catch(() => null),
           fetchUnreadCount(user.id).catch(() => 0),
         ]);
         if (cancelled) return;
         setUnreadNotifications(unreadCount);
 
         if (savedProfile) {
-          setProfile({ prenom: savedProfile.form.prenom, objectifCA: savedProfile.form.objectifCA });
+          setProfile({ prenom: savedProfile.form.prenom, objectifCA: savedProfile.form.objectifCA, sport: savedProfile.form.sport });
         }
 
         setJournal(
           journalRows.map((j) => ({
             date: j.entry_date,
-            sport: j.workout_status === "done" ? "oui" : j.workout_status === "light" ? "léger" : "non",
+            sport: workoutStatusToSport(j.workout_status),
             energie: j.energy ?? undefined,
             humeur: j.mood ?? undefined,
           }))

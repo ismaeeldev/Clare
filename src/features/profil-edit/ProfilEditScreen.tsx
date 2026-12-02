@@ -8,7 +8,7 @@ import type { ProfilEditForm as ProfilEditFormShape, ProfilEditScreenProps } fro
 
 const FIELDS: { key: keyof ProfilEditFormShape; label: string; placeholder: string; required?: boolean; numeric?: boolean }[] = [
   { key: "prenom", label: "Prénom", placeholder: "Ton prénom", required: true },
-  { key: "secteur", label: "Secteur d'activité", placeholder: "ex : BTP, conseil, artisanat..." },
+  { key: "secteur", label: "Secteur d'activité", placeholder: "ex : coaching, conseil, artisanat, commerce..." },
   { key: "objectifCA", label: "Objectif CA mensuel (€)", placeholder: "ex : 5000", numeric: true },
   { key: "revenuActuel", label: "CA mensuel actuel (€)", placeholder: "ex : 3500", numeric: true },
   { key: "sport", label: "Jours de sport prévus", placeholder: "ex : lundi, jeudi, samedi" },

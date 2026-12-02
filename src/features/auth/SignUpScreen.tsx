@@ -1,5 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
+import { PricingNote } from "@/features/legal/PricingNote";
+import { LEGAL_CONFIG } from "@/features/legal/legalConfig";
 import {
   ArrowRight,
   Check,
@@ -12,7 +14,6 @@ import {
   MailCheck,
   RotateCw,
   WifiOff,
-  Sparkles
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { InlineError } from "@/components/ui/InlineError";
@@ -75,8 +76,15 @@ export function SignUpScreen() {
     "bg-green",
   ];
 
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!acceptedTerms) {
+      setStatus("error");
+      setError("Accepte les conditions d'utilisation et la politique de confidentialité pour créer ton compte.");
+      return;
+    }
     if (!isOnline) {
       setStatus("error");
       setError("Connecte-toi à internet pour créer un compte.");
@@ -98,7 +106,12 @@ export function SignUpScreen() {
     setError("");
     try {
       const { error: signUpError } = await apiCall(() =>
-        supabase.auth.signUp({ email: email.trim(), password })
+        supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          // Evidence of consent (what, which version, when) kept in the account metadata.
+          options: { data: { terms_accepted_at: new Date().toISOString(), terms_version: LEGAL_CONFIG.version } },
+        })
       );
       if (signUpError) throw signUpError;
       setStatus("verify");
@@ -153,8 +166,8 @@ export function SignUpScreen() {
   if (status === "verify") {
     return (
       <AuthLayout
-        title="Vérifiez votre boîte mail"
-        subtitle="Un email d'activation vous a été envoyé"
+        title="Vérifie ta boîte mail"
+        subtitle="Un email d'activation t'a été envoyé"
         badgeText="Vérification requise"
       >
         <div className="text-center">
@@ -171,7 +184,7 @@ export function SignUpScreen() {
           </div>
 
           <p className="mt-4 text-caption text-meta">
-            Cliquez sur le lien reçu pour activer votre compte. Pensez à vérifier votre dossier de courriers indésirables (spams).
+            Clique sur le lien reçu pour activer ton compte. Pense à vérifier ton dossier de courriers indésirables (spams).
           </p>
 
           {/* Resend Confirmation Section */}
@@ -243,9 +256,9 @@ export function SignUpScreen() {
   // Standard Registration Form
   return (
     <AuthLayout
-      title="Créer votre compte"
-      subtitle="Rejoignez Claré et sublimez votre quotidien."
-      badgeText="Nouvelle Adhésion"
+      title="Créer ton compte"
+      subtitle="Crée ton compte Claré, ton assistant perso."
+      badgeText="Nouveau compte"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Email Field */}
@@ -366,16 +379,30 @@ export function SignUpScreen() {
           </div>
         </div>
 
-        {/* Benefits Note */}
-        <div className="rounded-xl border border-gold/20 bg-gold-soft/50 p-3 text-[12px] leading-relaxed text-gold-text">
-          <span className="flex items-center gap-1.5 font-bold">
-            <Sparkles size={13} className="text-gold" />
-            Accompagnement d'excellence
+        {/* Price + trial, visible BEFORE the account is created */}
+        <PricingNote />
+
+        {/* Required consent */}
+        <label htmlFor="signup-terms" className="flex min-h-11 cursor-pointer items-start gap-3 text-body-sm leading-snug text-text-mid">
+          <input
+            id="signup-terms"
+            type="checkbox"
+            checked={acceptedTerms}
+            onChange={(e) => setAcceptedTerms(e.target.checked)}
+            className="mt-0.5 h-5 w-5 shrink-0 cursor-pointer accent-[var(--color-navy)]"
+          />
+          <span>
+            J'accepte les{" "}
+            <Link to="/cgu" target="_blank" className="font-bold text-navy underline underline-offset-2">
+              conditions d'utilisation
+            </Link>{" "}
+            et la{" "}
+            <Link to="/privacy" target="_blank" className="font-bold text-navy underline underline-offset-2">
+              politique de confidentialité
+            </Link>
+            , y compris le traitement de mes données de santé et de régime pour personnaliser mes plans.
           </span>
-          <p className="mt-0.5 text-meta">
-            Votre assistant personnel sécurisé et sur-mesure pour votre organisation quotidienne.
-          </p>
-        </div>
+        </label>
 
         {/* Error Alert */}
         {status === "error" && (
@@ -387,13 +414,13 @@ export function SignUpScreen() {
           type="submit"
           variant="primary"
           fullWidth
-          disabled={status === "submitting" || !isOnline}
+          disabled={status === "submitting" || !isOnline || !acceptedTerms}
           className="mt-2 h-12 text-[15px] font-bold shadow-raised hover:shadow-floating"
         >
           {status === "submitting" ? (
             <span className="flex items-center justify-center gap-2">
               <Loader2 size={18} className="animate-spin text-gold" />
-              <span>Création de votre espace...</span>
+              <span>Création de ton espace...</span>
             </span>
           ) : (
             <span className="flex items-center justify-center gap-2">
@@ -415,7 +442,7 @@ export function SignUpScreen() {
       {/* Footer Switcher */}
       <div className="mt-8 border-t border-border/70 pt-5 text-center">
         <p className="text-body-sm text-text-mid">
-          Vous possédez déjà un compte ?{" "}
+          Tu as déjà un compte ?{" "}
           <Link
             to="/sign-in"
             className="font-bold text-navy decoration-gold underline-offset-4 hover:underline"

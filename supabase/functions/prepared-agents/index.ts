@@ -18,6 +18,7 @@
 // sport-agent produces a next-session proposal traceable to real past
 // journal workout entries.
 import { corsHeaders } from "../_shared/cors.ts";
+import { errorResponse } from "../_shared/errors.ts";
 import { getUserClient, getUserId } from "../_shared/auth.ts";
 import { callClaudeStructured, logTokenUsage } from "../_shared/claude.ts";
 import { checkDailyMessageLimit } from "../_shared/rateLimit.ts";
@@ -239,7 +240,6 @@ Deno.serve(async (req: Request) => {
 
     return new Response(JSON.stringify({ proposals }), { headers: { ...corsHeaders, "content-type": "application/json" } });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return new Response(JSON.stringify({ error: message }), { status: 500, headers: { ...corsHeaders, "content-type": "application/json" } });
+    return errorResponse("prepared-agents", err);
   }
 });

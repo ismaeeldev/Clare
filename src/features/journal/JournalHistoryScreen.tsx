@@ -356,15 +356,15 @@ export function JournalHistoryScreen({ userId, onBack }: { userId: string; onBac
               </p>
               <div className="grid grid-cols-3 gap-2 text-center">
                 <div className="rounded-xl border border-border/70 bg-emerald-50/50 p-2.5">
-                  <p className="text-[10px] font-bold text-emerald-700 uppercase">Revenus</p>
+                  <p className="text-[11px] font-bold text-emerald-700 uppercase">Revenus</p>
                   <p className="font-extrabold text-emerald-700 text-sm mt-0.5">+{totalRevenue.toFixed(0)}€</p>
                 </div>
                 <div className="rounded-xl border border-border/70 bg-red-50/50 p-2.5">
-                  <p className="text-[10px] font-bold text-red-700 uppercase">Dépenses</p>
+                  <p className="text-[11px] font-bold text-red-700 uppercase">Dépenses</p>
                   <p className="font-extrabold text-red-700 text-sm mt-0.5">-{totalExpenses.toFixed(0)}€</p>
                 </div>
                 <div className="rounded-xl border border-border/70 bg-slate-50 p-2.5">
-                  <p className="text-[10px] font-bold text-navy uppercase">Net</p>
+                  <p className="text-[11px] font-bold text-navy uppercase">Net</p>
                   <p className={`font-extrabold text-sm mt-0.5 ${netFinances >= 0 ? "text-emerald-700" : "text-red-700"}`}>
                     {netFinances >= 0 ? `+${netFinances.toFixed(0)}€` : `${netFinances.toFixed(0)}€`}
                   </p>

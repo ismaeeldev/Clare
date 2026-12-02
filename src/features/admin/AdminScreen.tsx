@@ -103,19 +103,19 @@ export function AdminScreen({
           <>
             <div className="grid grid-cols-2 gap-3">
               <Card>
-                <p className="m-0 text-[10px] font-bold uppercase text-meta">Utilisateurs</p>
+                <p className="m-0 text-[11px] font-bold uppercase text-meta">Utilisateurs</p>
                 <p className="mt-1 text-2xl font-extrabold text-navy">{metrics.user_count}</p>
               </Card>
               <Card>
-                <p className="m-0 text-[10px] font-bold uppercase text-meta">Abonnements actifs</p>
+                <p className="m-0 text-[11px] font-bold uppercase text-meta">Abonnements actifs</p>
                 <p className="mt-1 text-2xl font-extrabold text-navy">{metrics.active_subscriptions}</p>
               </Card>
               <Card>
-                <p className="m-0 text-[10px] font-bold uppercase text-meta">Annulations ({metrics.period_days}j)</p>
+                <p className="m-0 text-[11px] font-bold uppercase text-meta">Annulations ({metrics.period_days}j)</p>
                 <p className="mt-1 text-2xl font-extrabold text-navy">{metrics.canceled_in_period}</p>
               </Card>
               <Card>
-                <p className="m-0 text-[10px] font-bold uppercase text-meta">Jobs échoués ({metrics.period_days}j)</p>
+                <p className="m-0 text-[11px] font-bold uppercase text-meta">Jobs échoués ({metrics.period_days}j)</p>
                 <p className="mt-1 text-2xl font-extrabold text-red-text">{metrics.failed_jobs_in_period}</p>
               </Card>
             </div>

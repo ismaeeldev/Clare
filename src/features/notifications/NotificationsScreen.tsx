@@ -139,7 +139,7 @@ export function NotificationsScreen({
                 )}
               </div>
               <p className="mt-0.5 text-[11px] text-meta">
-                {refreshing ? "Actualisation en cours..." : "Vos alertes, rappels et synthèses Claré"}
+                {refreshing ? "Actualisation en cours..." : "Tes alertes, rappels et synthèses Claré"}
               </p>
             </div>
           </div>
@@ -213,7 +213,7 @@ export function NotificationsScreen({
             <EmptyState
               icon="🔔"
               title={filter === "unread" ? "Aucune notification non lue" : "Aucune notification"}
-              description="Vous êtes parfaitement à jour — aucun rappel en attente pour le moment."
+              description="Tu es à jour — aucun rappel en attente pour le moment."
             />
           </div>
         ) : (
@@ -252,7 +252,7 @@ export function NotificationsScreen({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-meta">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-meta">
                           {config.tag}
                         </span>
                         {!n.read && (

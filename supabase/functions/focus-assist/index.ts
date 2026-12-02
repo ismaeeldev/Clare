@@ -7,6 +7,7 @@
 // guardrails as every other function here: server-owned prompt, fixed
 // max_tokens, no client override accepted.
 import { corsHeaders } from "../_shared/cors.ts";
+import { errorResponse } from "../_shared/errors.ts";
 import { getUserClient, getUserId } from "../_shared/auth.ts";
 import { buildFullContext } from "../_shared/fullContext.ts";
 import { buildSystemPrompt } from "../_shared/buildSystemPrompt.ts";
@@ -69,7 +70,6 @@ Deno.serve(async (req: Request) => {
 
     return new Response(JSON.stringify({ text }), { headers: { ...corsHeaders, "content-type": "application/json" } });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return new Response(JSON.stringify({ error: message }), { status: 500, headers: { ...corsHeaders, "content-type": "application/json" } });
+    return errorResponse("focus-assist", err);
   }
 });

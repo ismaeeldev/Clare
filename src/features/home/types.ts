@@ -32,6 +32,8 @@ export interface Finances {
 }
 
 export interface BriefJour {
+  jour?: string;
+  tache_1?: string;
   date: string;
   ajuste?: boolean;
   ajustement?: string;
@@ -49,6 +51,8 @@ export interface DernierBrief {
 export interface Profile {
   prenom?: string;
   objectifCA?: string | number;
+  /** Profile sport days ("lundi, jeudi") — gives the weekly sport goal. */
+  sport?: string;
 }
 
 export interface HomeProps {

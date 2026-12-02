@@ -16,6 +16,7 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
  * subscriptions row at all" do not.
  */
 const ENTITLED_STATUSES = new Set(["active", "trialing"]);
+const ACTIVE_GRACE_DAYS = 3;
 
 export async function checkEntitlement(client: SupabaseClient, userId: string): Promise<{ entitled: boolean; status: string | null }> {
   const { data, error } = await client.from("subscriptions").select("status, current_period_end").eq("user_id", userId).maybeSingle();
@@ -39,6 +40,16 @@ export async function checkEntitlement(client: SupabaseClient, userId: string): 
   // place to risk denying a real paying customer over that timing gap.
   if (data.status === "trialing" && data.current_period_end && new Date(data.current_period_end) < new Date()) {
     return { entitled: false, status: data.status };
+  }
+  // Client test B9: an "active" row whose current_period_end passed long ago
+  // (the webhook never updated it) kept full access and showed "next renewal
+  // on <past date>". A real paying customer's end date is moved forward by the
+  // webhook on every renewal and the status flips to past_due/canceled on a
+  // failed payment, so an active row more than ACTIVE_GRACE_DAYS past its end
+  // is stale: no access. The grace window absorbs webhook lag at a renewal
+  // boundary. Mirrored on the client by src/lib/subscriptionState.ts.
+  if (data.status === "active" && data.current_period_end && Date.now() - new Date(data.current_period_end).getTime() > ACTIVE_GRACE_DAYS * 86_400_000) {
+    return { entitled: false, status: "expired" };
   }
   return { entitled: true, status: data.status };
 }

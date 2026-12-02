@@ -23,6 +23,9 @@ import { callClaudeStructured, logTokenUsage } from "../_shared/claude.ts";
 import { checkDailyMessageLimit } from "../_shared/rateLimit.ts";
 import { checkEntitlement } from "../_shared/entitlement.ts";
 import { prepDimancheSummarySchema, prepDimanchePlanSchema } from "../_shared/schemas.ts";
+import { briefWeek } from "../_shared/weekDates.ts";
+import { normalizeBriefDays, shortenText, stripMarkdown, type BriefDay } from "../_shared/briefText.ts";
+import { errorResponse } from "../_shared/errors.ts";
 
 // Was 2000/2500 — a 2nd round of diagnostic logging (client still
 // reported failures after the first 48s-timeout fix) showed BOTH calls
@@ -73,6 +76,19 @@ Deno.serve(async (req: Request) => {
       return new Response(JSON.stringify({ error: "Limite quotidienne atteinte." }), { status: 429, headers: { ...corsHeaders, "content-type": "application/json" } });
     }
 
+    // The real meal plan of the planned week (Nutrition) is the ONLY source of
+    // meals shown in the brief; the model no longer invents a second,
+    // contradictory one (client test B5).
+    const week0 = briefWeek();
+    const { data: mealRows } = await client.from("meal_plans").select("day, meal_slot, title").eq("user_id", userId).eq("week_start", week0.startKey);
+    const mealByDay = new Map<string, { lunch?: string; dinner?: string }>();
+    for (const m of mealRows ?? []) {
+      const entry = mealByDay.get(String(m.day)) ?? {};
+      if (m.meal_slot === "lunch") entry.lunch = String(m.title);
+      if (m.meal_slot === "dinner") entry.dinner = String(m.title);
+      mealByDay.set(String(m.day), entry);
+    }
+
     const body = await req.json().catch(() => ({}));
     const form = (body.form ?? {}) as { chargeSemaine?: string; objectifPrincipal?: string; contraintes?: string; sportPrevu?: string };
     const projetsNegliges: { projet: string; joursDepuis: number }[] = Array.isArray(body.projetsNegliges) ? body.projetsNegliges : [];
@@ -80,17 +96,21 @@ Deno.serve(async (req: Request) => {
     const routineInput = (body.routine ?? {}) as { quotidien?: string[]; hebdo?: string[] };
 
     const ctx = await buildFullContext(client, userId);
-    const contexte = `Charge : ${form.chargeSemaine || "normale"}. Objectif : ${form.objectifPrincipal || "non précisé"}. Contraintes : ${form.contraintes || "aucune"}. Sport prévu : ${form.sportPrevu || ctx.profile.sport || "non précisé"}. Agenda : ${ctx.agenda.map((e) => `${e.date} ${e.heure} ${e.titre}`).join(", ") || "vide"}. Équipements : ${ctx.profile.equipements || "four"}. Temps cuisine : ${ctx.profile.tempsCuisine || "normal"}. Routine hebdo active : ${routineInput.hebdo?.join(", ") || "aucune"}. Routine quotidienne : ${routineInput.quotidien?.join(", ") || "aucune"}.`;
+    // The week this brief is FOR is computed in code (Fri/Sat/Sun -> next
+    // week) and handed to the model; it must never invent dates or the title.
+    const week = briefWeek();
+    const weekText = `Semaine à planifier : ${week.label}. Dates exactes (à utiliser telles quelles, format AAAA-MM-JJ) : ${week.days.map((d) => `${d.weekday} ${d.key}`).join(", ")}.`;
+    const contexte = `${weekText} Charge : ${form.chargeSemaine || "normale"}. Objectif : ${form.objectifPrincipal || "non précisé"}. Contraintes : ${form.contraintes || "aucune"}. Sport prévu : ${form.sportPrevu || ctx.profile.sport || "non précisé"}. Agenda : ${ctx.agenda.map((e) => `${e.date} ${e.heure} ${e.titre}`).join(", ") || "vide"}. Équipements : ${ctx.profile.equipements || "four"}. Temps cuisine : ${ctx.profile.tempsCuisine || "normal"}. Routine hebdo active : ${routineInput.hebdo?.join(", ") || "aucune"}. Routine quotidienne : ${routineInput.quotidien?.join(", ") || "aucune"}.`;
 
     const basePrompt = buildSystemPrompt(ctx.profile, ctx.journal, ctx.agenda, ctx.finances, ctx.lieux);
 
     const summaryPrompt =
       basePrompt +
-      `\nMIROIR : ${projetsNegliges.map((p) => `${p.projet} il y a ${p.joursDepuis}j`).join(", ") || "aucun"}. Score cohérence : ${coherenceGlobal}/100.\nRéponds via l'outil fourni.`;
+      `\nMIROIR : ${projetsNegliges.map((p) => `${p.projet} il y a ${p.joursDepuis}j`).join(", ") || "aucun"}. Score cohérence : ${coherenceGlobal}/100.\nRéponds via l'outil fourni. FORMAT : texte simple, aucun markdown (pas de ** ni de # ni de tirets en début de ligne). Le champ "resume" fait 2 à 3 phrases maximum (moins de 350 caractères) et ne détaille PAS le planning jour par jour ni les repas : tout cela a son propre champ. "priorites" contient exactement 3 éléments courts. Ne cite aucun auteur et n'invente aucune citation. Ne suppose aucun secteur d'activité qui n'est pas dans le profil. REPAS : ne propose AUCUN repas ni liste de courses et ne mentionne pas de plan repas : ils viennent du plan repas Nutrition de l'application.`;
 
     const planPrompt =
       basePrompt +
-      `\nRÈGLE : 1 grande tâche + 3 moyennes + 5 petites (tague (2min) si moins de 2 minutes) par jour, 7 jours exactement. Intègre la routine quotidienne (${routineInput.quotidien?.join(", ") || "aucune"}) dans les taches_5. Répartis la routine hebdo (${routineInput.hebdo?.join(", ") || "aucune"}) sur les bons jours.`;
+      `\nRÈGLE : utilise exactement ces 7 dates, une entrée par jour, du lundi au dimanche : ${week.days.map((d) => `${d.weekday} ${d.key}`).join(", ")} (champ "date" au format AAAA-MM-JJ, champ "jour" = nom du jour). Texte simple sans markdown. REPAS : ne propose AUCUN repas ni liste de courses et ne mentionne pas de plan repas : ils viennent du plan repas Nutrition de l'application. 1 grande tâche + 3 moyennes + 5 petites (tague (2min) si moins de 2 minutes) par jour, 7 jours exactement. Intègre la routine quotidienne (${routineInput.quotidien?.join(", ") || "aucune"}) dans les taches_5. Répartis la routine hebdo (${routineInput.hebdo?.join(", ") || "aucune"}) sur les bons jours.`;
 
     // The two Claude calls are fully independent (different prompts/tools/
     // outputs, neither depends on the other's result) — they MUST run via
@@ -111,13 +131,12 @@ Deno.serve(async (req: Request) => {
         outputSchema: {
           type: "object",
           properties: {
-            resume: { type: "string" },
-            priorites: { type: "array", items: { type: "string" } },
+            resume: { type: "string", description: "2 à 3 phrases maximum, texte simple, sans markdown, sans détail jour par jour" },
+            priorites: { type: "array", items: { type: "string" }, maxItems: 3 },
             miroir_projets: { type: "string" },
             ne_pas_faire: { type: "array", items: { type: "string" } },
             finances: { type: "string" },
             motivation: { type: "string" },
-            courses: { type: "array", items: { type: "string" } },
           },
           required: ["resume"],
         },
@@ -144,8 +163,6 @@ Deno.serve(async (req: Request) => {
                   tache_1: { type: "string" },
                   taches_3: { type: "array", items: { type: "string" } },
                   taches_5: { type: "array", items: { type: "string" } },
-                  repasMidi: { type: "string" },
-                  repasSoir: { type: "string" },
                 },
                 required: ["jour", "date"],
               },
@@ -162,11 +179,32 @@ Deno.serve(async (req: Request) => {
     const summaryOutput = prepDimancheSummarySchema.parse(summaryCall.result);
     const planOutput = prepDimanchePlanSchema.parse(planCall.result);
 
-    return new Response(JSON.stringify({ ...summaryOutput, jours: planOutput.jours }), {
+    // Deterministic clean-up (never trust the model for display-critical
+    // fields): plain text, short resume, exactly 3 priorities, and days forced
+    // onto the real calendar week.
+    const cleanList = (v?: string[]) => (v ?? []).map(stripMarkdown).filter(Boolean);
+    const cleaned = {
+      ...summaryOutput,
+      resume: shortenText(summaryOutput.resume, 420),
+      priorites: cleanList(summaryOutput.priorites).slice(0, 3),
+      miroir_projets: summaryOutput.miroir_projets ? stripMarkdown(summaryOutput.miroir_projets) : summaryOutput.miroir_projets,
+      ne_pas_faire: cleanList(summaryOutput.ne_pas_faire),
+      finances: summaryOutput.finances ? stripMarkdown(summaryOutput.finances) : summaryOutput.finances,
+      motivation: summaryOutput.motivation ? shortenText(summaryOutput.motivation, 300) : summaryOutput.motivation,
+      courses: [] as string[], // shopping list now comes from the real meal plan (client)
+    };
+    const jours = normalizeBriefDays(planOutput.jours as BriefDay[], week.days).map((d) => {
+      const meals = mealByDay.get(d.date);
+      const { repasMidi: _m, repasSoir: _s, ...rest } = d;
+      void _m;
+      void _s;
+      return { ...rest, ...(meals?.lunch ? { repasMidi: meals.lunch } : {}), ...(meals?.dinner ? { repasSoir: meals.dinner } : {}) };
+    });
+
+    return new Response(JSON.stringify({ ...cleaned, jours, week_start: week.startKey, week_end: week.endKey, week_label: week.label, meals_planned: mealByDay.size > 0 }), {
       headers: { ...corsHeaders, "content-type": "application/json" },
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return new Response(JSON.stringify({ error: message }), { status: 500, headers: { ...corsHeaders, "content-type": "application/json" } });
+    return errorResponse("prep-dimanche-brief", err);
   }
 });

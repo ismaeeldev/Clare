@@ -3,9 +3,8 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 import { fetchSubscription, type SubscriptionRow } from "@/lib/subscriptionsRepo";
 import { callEdgeFunction } from "@/lib/edgeFunctions";
+import { effectiveStatus, hasAccess } from "@/lib/subscriptionState";
 import { BillingScreen } from "./BillingScreen";
-
-const ENTITLED_STATUSES = new Set(["active", "trialing"]);
 
 /**
  * BillingRoute — router-level wrapper for BillingScreen (Step 7.2 task
@@ -39,7 +38,7 @@ export function BillingRoute() {
         let sub = await fetchSubscription(user.id);
         if (cancelled) return;
 
-        if (returnedFromCheckout && !ENTITLED_STATUSES.has(sub?.status ?? "")) {
+        if (returnedFromCheckout && !hasAccess(effectiveStatus(sub))) {
           // Webhook hasn't landed yet — poll briefly (max ~10s) rather
           // than showing a false "not subscribed" state right after a
           // successful Stripe checkout.
@@ -50,7 +49,7 @@ export function BillingRoute() {
             await new Promise((resolve) => setTimeout(resolve, 2000));
             sub = await fetchSubscription(user.id);
             if (cancelled) return;
-            if (ENTITLED_STATUSES.has(sub?.status ?? "")) {
+            if (hasAccess(effectiveStatus(sub))) {
               becameEntitled = true;
               break;
             }

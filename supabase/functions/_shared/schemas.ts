@@ -99,9 +99,12 @@ export const mealPlanGenerateOutputSchema = z.object({
   days: z.array(
     z.object({
       day_offset: z.number(),
-      breakfast: mealSuggestionSchema,
-      lunch: mealSuggestionSchema,
-      dinner: mealSuggestionSchema,
+      // Optional on purpose: if the model skips one slot of one day, that
+      // single meal is dropped (the caller already skips missing slots)
+      // instead of the whole 7-day generation failing Zod validation.
+      breakfast: mealSuggestionSchema.optional(),
+      lunch: mealSuggestionSchema.optional(),
+      dinner: mealSuggestionSchema.optional(),
     })
   ),
 });

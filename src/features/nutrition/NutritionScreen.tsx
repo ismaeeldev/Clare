@@ -116,7 +116,10 @@ export function NutritionScreen({ userId, journal = [], profile }: NutritionScre
   // already-generated plan, checking off the shopping list, and favorites
   // are all free, read/local actions and stay fully available.
   const { entitled: aiEntitled, loading: entitlementLoading } = useEntitlement();
-  const weekStart = dateKey(getWeekStart());
+  // Saturday/Sunday: the current week is (almost) over, so default to next
+  // week. Otherwise the current week (the server only plans remaining days).
+  const [weekOffset, setWeekOffset] = useState<0 | 1>(() => ([0, 6].includes(new Date().getDay()) ? 1 : 0));
+  const weekStart = dateKey(getWeekStart(weekOffset));
   const [mealPlan, setMealPlan] = useState<MealPlanRow[] | null>(null);
   const [loadingPlan, setLoadingPlan] = useState(true);
   const [refreshingPlan, setRefreshingPlan] = useState(false);
@@ -231,13 +234,28 @@ export function NutritionScreen({ userId, journal = [], profile }: NutritionScre
       // function even starts its 15 nutrition-calc lookups + 2 DB
       // round-trips (delete + insert) — 60s was cutting the real observed
       // latency too close.
-      const result = await callEdgeFunction<{ meal_plans: MealPlanRow[] }>("meal-plan-generate", {}, 90000);
+      const result = await callEdgeFunction<{ meal_plans: MealPlanRow[]; week_start?: string }>("meal-plan-generate", { week_offset: weekOffset }, 100000);
       setMealPlan(result.meal_plans);
       setChecks(new Map());
+      // Re-read with the SAME key the screen uses to load: if the server
+      // saved under a different week key the plan would vanish on reload
+      // (the original B1 bug) — fail loudly instead of "success then empty".
+      const persisted = await fetchMealPlan(userId, weekStart);
+      if (persisted.length === 0) {
+        setMealPlan([]);
+        setGenerateError("Le plan a été généré mais n'a pas pu être enregistré. Réessaie.");
+      }
     } catch (e) {
-      // Never show the raw error message — it can be a Supabase/Edge
-      // Function internal string, not something meaningful to the user.
-      setGenerateError(e instanceof ApiTimeoutError ? "Génération trop longue — réessaie dans quelques secondes" : "La génération du plan a échoué. Réessaie.");
+      // meal-plan-generate returns a safe, already-friendly French message
+      // per failure class (timeout / AI unavailable / invalid answer /
+      // week over...) — raw provider errors never leave the server.
+      setGenerateError(
+        e instanceof ApiTimeoutError
+          ? "Génération trop longue — réessaie dans quelques secondes"
+          : e instanceof Error && e.message
+            ? e.message
+            : "La génération du plan a échoué. Réessaie."
+      );
     }
     setGenerating(false);
   };
@@ -302,7 +320,8 @@ export function NutritionScreen({ userId, journal = [], profile }: NutritionScre
     .filter((j) => j.repas)
     .map((j) => ({ date: j.date, repas: j.repas as string }));
 
-  const shoppingItems = mealPlan ? buildShoppingList(mealPlan) : [];
+  const persons = Math.max(1, Math.round(Number(profile?.personnes) || 1));
+  const shoppingItems = mealPlan ? buildShoppingList(mealPlan, persons) : [];
   const shoppingByAisle = groupByAisle(shoppingItems);
   const budget = profile?.budget ? Number(profile.budget) : null;
   // No real per-item price data exists (CIQUAL/OFF don't carry prices) —
@@ -346,6 +365,25 @@ export function NutritionScreen({ userId, journal = [], profile }: NutritionScre
             </div>
           </div>
 
+          {tab === "plan" && (
+            <div className="flex gap-1.5" role="group" aria-label="Semaine du plan">
+              {([0, 1] as const).map((o) => (
+                <button
+                  key={o}
+                  type="button"
+                  disabled={generating}
+                  onClick={() => setWeekOffset(o)}
+                  className={`min-h-9 cursor-pointer rounded-lg border px-3 py-1.5 font-ui text-xs font-bold transition-colors ${
+                    weekOffset === o ? "border-navy bg-navy text-white" : "border-border bg-white text-navy hover:bg-bg-dark"
+                  }`}
+                  aria-pressed={weekOffset === o}
+                >
+                  {o === 0 ? "Cette semaine" : "Semaine prochaine"}
+                </button>
+              ))}
+            </div>
+          )}
+
           {/* Segmented Control */}
           <div className="flex gap-1.5 rounded-xl bg-slate-100/90 p-1">
             {TABS.map((t) => {
@@ -383,7 +421,7 @@ export function NutritionScreen({ userId, journal = [], profile }: NutritionScre
                 <div className="flex flex-col items-center gap-3 py-4 text-center">
                   <div className="h-2 w-2 animate-[chat-dot_1s_infinite] rounded-full bg-gold" />
                   <p className="m-0 text-[13px] font-bold text-navy">Claré calcule ton plan nutritionnel...</p>
-                  <p className="m-0 text-[12px] text-text-mid">Génération des repas + calcul exact des calories, ça prend quelques secondes.</p>
+                  <p className="m-0 text-[12px] text-text-mid">Génération des repas + calcul exact des calories : environ 40 secondes (jusqu'à 1 min 30 avec un régime strict).</p>
                 </div>
               </Card>
             ) : !mealPlan || mealPlan.length === 0 ? (
@@ -421,12 +459,12 @@ export function NutritionScreen({ userId, journal = [], profile }: NutritionScre
                   {targetCalories && (
                     <div className="mb-1 flex items-center justify-between rounded-2xl bg-navy px-4 py-3 shadow-[0_2px_8px_rgba(26,31,60,0.06)]">
                       <div>
-                        <p className="m-0 text-[10px] font-bold text-gold" style={{ letterSpacing: "0.07em" }}>
+                        <p className="m-0 text-[11px] font-bold text-gold" style={{ letterSpacing: "0.07em" }}>
                           CIBLE / JOUR
                         </p>
                         <p className="mt-0.5 text-lg font-extrabold text-white">{targetCalories} kcal</p>
                       </div>
-                      <p className="m-0 text-right text-[10px] text-white/50" style={{ lineHeight: 1.7 }}>
+                      <p className="m-0 text-right text-[11px] text-white/50" style={{ lineHeight: 1.7 }}>
                         <span className="block">🌅 ~{Math.round(targetCalories * 0.25)} kcal</span>
                         <span className="block">☀️ ~{Math.round(targetCalories * 0.4)} kcal</span>
                         <span className="block">🌙 ~{Math.round(targetCalories * 0.35)} kcal</span>
@@ -444,6 +482,15 @@ export function NutritionScreen({ userId, journal = [], profile }: NutritionScre
                       </button>
                     )}
                   </div>
+
+                  <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-text-mid" data-testid="plan-diet-chip">
+                    <span className="rounded-full bg-gold-soft px-2.5 py-1 font-bold text-navy">
+                      Régime appliqué : {[profile?.alimentation, profile?.aliments_eviter && `sans ${profile.aliments_eviter}`].filter(Boolean).join(", ") || "standard"}
+                    </span>
+                    <span>
+                      Repas par personne · courses pour {persons} personne{persons > 1 ? "s" : ""}
+                    </span>
+                  </p>
 
                   {days.length > 1 && (
                     <div className="flex flex-wrap gap-1.5 rounded-xl bg-slate-100/80 p-1">
@@ -500,7 +547,7 @@ export function NutritionScreen({ userId, journal = [], profile }: NutritionScre
                                 {MEAL_SLOT_LABEL[meal.meal_slot]} {meal.title}
                               </span>
                               {meal.calculation_source && (
-                                <span className="ml-1.5 rounded-[4px] bg-bg px-1 py-[1px] text-[9px] font-semibold uppercase text-meta">
+                                <span className="ml-1.5 rounded-[4px] bg-bg px-1 py-[1px] text-[11px] font-semibold uppercase text-meta">
                                   {meal.calculation_source === "off" ? "OFF" : meal.calculation_source === "mixed" ? "CIQUAL+OFF" : "CIQUAL"}
                                 </span>
                               )}
@@ -528,7 +575,7 @@ export function NutritionScreen({ userId, journal = [], profile }: NutritionScre
                               {shoppingItems.filter((it) => checks.get(it.key)).length} / {shoppingItems.length} cochés
                             </span>
                             {budget !== null && (
-                              <span className="rounded-[6px] bg-green-soft px-1.5 py-0.5 text-[10px] font-bold text-green-text">
+                              <span className="rounded-[6px] bg-green-soft px-1.5 py-0.5 text-[11px] font-bold text-green-text">
                                 {budget}€/sem
                               </span>
                             )}
@@ -580,7 +627,7 @@ export function NutritionScreen({ userId, journal = [], profile }: NutritionScre
                                   <span>{isCollapsed ? "▸" : "▾"}</span>
                                   <span>{group.aisle}</span>
                                 </span>
-                                <span className="text-[10px] font-bold text-meta group-hover:text-navy">
+                                <span className="text-[11px] font-bold text-meta group-hover:text-navy">
                                   {checkedInAisle}/{group.items.length}
                                 </span>
                               </button>
@@ -607,10 +654,10 @@ export function NutritionScreen({ userId, journal = [], profile }: NutritionScre
                                               : "border-slate-300 bg-white"
                                           }`}
                                         >
-                                          {isChecked && <span className="text-[10px] font-bold">✓</span>}
+                                          {isChecked && <span className="text-[11px] font-bold">✓</span>}
                                         </div>
                                         <span className={`flex-1 text-xs ${isChecked ? "text-meta line-through opacity-70" : "text-navy font-medium"}`}>
-                                          {item.name} <span className="text-meta font-normal">({Math.round(item.grams)}g)</span>
+                                          {item.name} <span className="text-meta font-normal">({item.quantityLabel})</span>
                                         </span>
                                       </button>
                                     );
@@ -682,7 +729,7 @@ export function NutritionScreen({ userId, journal = [], profile }: NutritionScre
                   <>
                     {/* Suggestion Chips */}
                     <div>
-                      <span className="mb-2 block text-[10px] font-bold uppercase tracking-wider text-meta">
+                      <span className="mb-2 block text-[11px] font-bold uppercase tracking-wider text-meta">
                         Suggestions rapides :
                       </span>
                       <div className="flex flex-wrap gap-1.5">
@@ -766,7 +813,7 @@ export function NutritionScreen({ userId, journal = [], profile }: NutritionScre
                 <Card className="rounded-2xl border border-border/80 bg-white p-5 shadow-[0_2px_8px_rgba(26,31,60,0.04)]">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-green-text">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-green-text">
                         ✨ Recette Recommandée
                       </span>
                       <h2 className="text-[20px] font-extrabold text-navy tracking-tight mt-0.5">
@@ -917,13 +964,13 @@ export function NutritionScreen({ userId, journal = [], profile }: NutritionScre
 
                           <div className="mt-2.5 flex items-center gap-2">
                             {f.contenu?.temps && (
-                              <span className="flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-navy">
+                              <span className="flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-navy">
                                 <Clock className="h-3 w-3 text-meta" />
                                 {f.contenu.temps}
                               </span>
                             )}
                             {f.contenu?.calories && (
-                              <span className="flex items-center gap-1 rounded-md bg-green-soft px-2 py-0.5 text-[10px] font-extrabold text-green-text">
+                              <span className="flex items-center gap-1 rounded-md bg-green-soft px-2 py-0.5 text-[11px] font-extrabold text-green-text">
                                 <Flame className="h-3 w-3" />
                                 {f.contenu.calories} kcal
                               </span>
@@ -945,7 +992,7 @@ export function NutritionScreen({ userId, journal = [], profile }: NutritionScre
                               <div className="mt-2.5 flex flex-col gap-2.5 border-t border-border/60 pt-2 text-xs">
                                 {f.contenu?.ingredients && f.contenu.ingredients.length > 0 && (
                                   <div>
-                                    <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-green-text">
+                                    <p className="mb-1 text-[11px] font-bold uppercase tracking-wider text-green-text">
                                       Ingrédients
                                     </p>
                                     <div className="flex flex-col gap-1">
@@ -961,7 +1008,7 @@ export function NutritionScreen({ userId, journal = [], profile }: NutritionScre
 
                                 {f.contenu?.etapes && f.contenu.etapes.length > 0 && (
                                   <div>
-                                    <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-navy">
+                                    <p className="mb-1 text-[11px] font-bold uppercase tracking-wider text-navy">
                                       Étapes
                                     </p>
                                     <div className="flex flex-col gap-1.5">
@@ -978,7 +1025,7 @@ export function NutritionScreen({ userId, journal = [], profile }: NutritionScre
                           </div>
                         </div>
 
-                        <div className="mt-3 border-t border-border/40 pt-2 text-[10px] font-semibold text-meta">
+                        <div className="mt-3 border-t border-border/40 pt-2 text-[11px] font-semibold text-meta">
                           Enregistré le {new Date(f.date).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })}
                         </div>
                       </Card>

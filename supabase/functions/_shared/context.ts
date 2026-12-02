@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { addDaysToKey, monthStartKeyParis, parisTimeLabel, todayParisKey } from "./weekDates.ts";
+import { parisMidnightInstant } from "./dateContext.ts";
 
 /**
  * Builds the minimized context every chat-* Edge Function sends to Claude —
@@ -18,17 +20,14 @@ export interface CompactContext {
 }
 
 export async function buildCompactContext(client: SupabaseClient, userId: string): Promise<CompactContext> {
-  const todayStart = new Date();
-  todayStart.setHours(0, 0, 0, 0);
-  const todayEnd = new Date(todayStart);
-  todayEnd.setDate(todayEnd.getDate() + 1);
-
-  const monthStart = new Date();
-  monthStart.setDate(1);
-  monthStart.setHours(0, 0, 0, 0);
-
-  const sevenDaysAgo = new Date();
-  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+  // Europe/Paris day/month boundaries (the Edge runtime is UTC: bare
+  // setHours(0,0,0,0) / toLocaleTimeString gave UTC days and UTC clock times,
+  // so "today's appointments" were off by 1-2 h and shown at the wrong hour).
+  const todayKey = todayParisKey();
+  const todayStart = parisMidnightInstant(todayKey);
+  const todayEnd = parisMidnightInstant(addDaysToKey(todayKey, 1));
+  const monthStartKey = monthStartKeyParis();
+  const sevenDaysAgoKey = addDaysToKey(todayKey, -7);
 
   const [profileRes, appointmentsRes, financeRes, journalRes] = await Promise.all([
     client.from("profiles").select("display_name, business").eq("user_id", userId).maybeSingle(),
@@ -39,8 +38,8 @@ export async function buildCompactContext(client: SupabaseClient, userId: string
       .gte("starts_at", todayStart.toISOString())
       .lt("starts_at", todayEnd.toISOString())
       .order("starts_at", { ascending: true }),
-    client.from("finance_entries").select("amount, type").eq("user_id", userId).eq("type", "revenue").gte("entry_date", monthStart.toISOString().split("T")[0]),
-    client.from("journal_entries").select("energy, mood").eq("user_id", userId).gte("entry_date", sevenDaysAgo.toISOString().split("T")[0]),
+    client.from("finance_entries").select("amount, type").eq("user_id", userId).eq("type", "revenue").gte("entry_date", monthStartKey),
+    client.from("journal_entries").select("energy, mood").eq("user_id", userId).gte("entry_date", sevenDaysAgoKey),
   ]);
 
   // profiles.business.objectifCA is the real onboarding field name (a string,
@@ -52,7 +51,7 @@ export async function buildCompactContext(client: SupabaseClient, userId: string
     displayName: profileRes.data?.display_name ?? "",
     todayAppointments: (appointmentsRes.data ?? []).map((a) => ({
       title: a.title as string,
-      time: new Date(a.starts_at as string).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }),
+      time: parisTimeLabel(a.starts_at as string),
     })),
     revenueThisMonth: (financeRes.data ?? []).reduce((sum: number, r) => sum + Number(r.amount), 0),
     revenueGoal: Number(business?.objectifCA) || 0,

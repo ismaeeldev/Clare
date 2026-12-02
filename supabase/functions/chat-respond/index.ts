@@ -13,9 +13,10 @@
 // on the proposal's idempotency_key so re-confirming an already-confirmed
 // proposal can't double-write.
 import { corsHeaders } from "../_shared/cors.ts";
+import { errorResponse } from "../_shared/errors.ts";
 import { getUserClient, getUserId } from "../_shared/auth.ts";
 import { buildCompactContext } from "../_shared/context.ts";
-import { callClaudeStructured, logTokenUsage, type ClaudeMessage } from "../_shared/claude.ts";
+import { callClaudeStructured, logTokenUsage, CLAUDE_MODEL, type ClaudeMessage } from "../_shared/claude.ts";
 import { chatRespondOutputSchema } from "../_shared/schemas.ts";
 import { checkDailyMessageLimit } from "../_shared/rateLimit.ts";
 import { checkEntitlement } from "../_shared/entitlement.ts";
@@ -26,7 +27,7 @@ const MAX_HISTORY_MESSAGES = 20;
 const PROMPT_VERSION = "chat-respond-v1";
 
 function buildSystemPrompt(ctx: Awaited<ReturnType<typeof buildCompactContext>>): string {
-  return `Tu es Claré, l'assistant de vie personnel d'un(e) entrepreneur(se) indépendant(e) français(e). Ton direct et bienveillant, jamais corporate.
+  return `Tu es Claré, l'assistant de vie personnel d'un(e) entrepreneur(se) indépendant(e) français(e). Ton direct et bienveillant, jamais corporate. TUTOIE toujours l'utilisateur (jamais de vouvoiement). Texte simple, sans markdown (pas de ** ni de #).
 
 ${buildDateContextText()}
 
@@ -228,7 +229,7 @@ Deno.serve(async (req: Request) => {
           explanation: proposal.explanation,
           status: "proposed",
           prompt_version: PROMPT_VERSION,
-          model_id: "claude-sonnet-4-5",
+          model_id: CLAUDE_MODEL,
           idempotency_key: proposalIdempotencyKey,
         })
         .select("id, action_type, proposed_fields, explanation")
@@ -241,7 +242,6 @@ Deno.serve(async (req: Request) => {
       headers: { ...corsHeaders, "content-type": "application/json" },
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return new Response(JSON.stringify({ error: message }), { status: 500, headers: { ...corsHeaders, "content-type": "application/json" } });
+    return errorResponse("chat-respond", err);
   }
 });

@@ -36,6 +36,7 @@ import { NotFoundScreen } from "@/features/not-found/NotFoundScreen";
  * ProtectedRoute's own loading skeleton so the lazy-chunk fetch doesn't
  * introduce a visibly different loading state from the auth-check one.
  */
+const LegalPage = lazy(() => import("@/features/legal/LegalPage").then((m) => ({ default: m.LegalPage })));
 const OnboardingScreen = lazy(() => import("@/features/onboarding/OnboardingScreen").then((m) => ({ default: m.OnboardingScreen })));
 const HomeRoute = lazy(() => import("@/features/home/HomeRoute").then((m) => ({ default: m.HomeRoute })));
 const ChatRoute = lazy(() => import("@/features/chat/ChatRoute").then((m) => ({ default: m.ChatRoute })));
@@ -85,6 +86,9 @@ export const router = createBrowserRouter([
   { path: "/", element: <GuestRoute><SignInScreen /></GuestRoute> },
   { path: "/sign-in", element: <GuestRoute><SignInScreen /></GuestRoute> },
   { path: "/sign-up", element: <GuestRoute><SignUpScreen /></GuestRoute> },
+  // Public legal pages (no GuestRoute / ProtectedRoute): reachable logged-out from the sign-up form and logged-in from Réglages.
+  { path: "/cgu", element: <Lazy><LegalPage slug="cgu" /></Lazy> },
+  { path: "/privacy", element: <Lazy><LegalPage slug="privacy" /></Lazy> },
   { path: "/forgot-password", element: <GuestRoute><ForgotPasswordScreen /></GuestRoute> },
   // Not wrapped in GuestRoute — Supabase's recovery link signs the user in
   // before they reach this screen, so gating on "already has a session"

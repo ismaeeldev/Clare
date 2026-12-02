@@ -328,7 +328,7 @@ export function AgendaScreen({ userId }: AgendaScreenProps) {
               {weekOffset !== 0 && (
                 <button
                   onClick={() => setWeekOffset(0)}
-                  className="rounded-full bg-gold/20 px-2.5 py-0.5 text-[10px] font-extrabold text-gold-text transition-all hover:bg-gold hover:text-navy cursor-pointer"
+                  className="rounded-full bg-gold/20 px-2.5 py-0.5 text-[11px] font-extrabold text-gold-text transition-all hover:bg-gold hover:text-navy cursor-pointer"
                 >
                   Aujourd'hui
                 </button>
@@ -462,7 +462,7 @@ export function AgendaScreen({ userId }: AgendaScreenProps) {
                         <div className="min-w-0 flex-1">
                           <p className="m-0 text-[13px] font-semibold text-text">{item.title}</p>
                           {item.source !== "manual" && (
-                            <p className="mt-0.5 text-[10px] font-semibold text-gold-text">via Claré</p>
+                            <p className="mt-0.5 text-[11px] font-semibold text-gold-text">via Claré</p>
                           )}
                           {overlappingIds.has(item.id) && (
                             <button

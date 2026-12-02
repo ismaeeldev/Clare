@@ -4,6 +4,7 @@ import type {
   BuildSystemPromptProfile,
 } from "@/lib/buildSystemPrompt";
 import { dateKey } from "@/lib/dateUtils";
+import { sportGoalDays } from "@/lib/sport";
 
 /**
  * calculerCoherence — extracted verbatim from App.jsx lines 284-326. Computes
@@ -56,7 +57,7 @@ export function calculerCoherence(
   const avgHumeur = last7.length ? last7.reduce((s, j) => s + (j.humeur || 3), 0) / last7.length : 3;
 
   const objectifCA = parseFloat(String(profile?.objectifCA)) || 0;
-  const objectifSportJours = (profile?.sport || "").split(",").map((s) => s.trim()).filter(Boolean).length;
+  const objectifSportJours = sportGoalDays(profile?.sport);
 
   let scoreFinance = 50;
   if (objectifCA > 0 && finances?.joursEcoules && finances?.joursDansMois) {
@@ -100,7 +101,7 @@ export function calculerCoherence(
     axes: [
       { nom: "Finances", score: scoreFinance, detail: objectifCA > 0 ? `${finances?.revenus || 0}€ vs rythme attendu` : "Pas d'objectif CA défini", icon: "💰" },
       { nom: "Sport", score: scoreSport, detail: objectifSportJours > 0 ? `${sportCount}/${objectifSportJours} séances visées` : "Pas d'objectif sport défini", icon: "🏃" },
-      { nom: "Projets", score: scoreProjets, detail: `${projetsTouches7j.size}/${projetsActifs30j.size || "?"} projets actifs touchés cette semaine`, icon: "📁" },
+      { nom: "Projets", score: scoreProjets, detail: projetsActifs30j.size > 0 ? `${projetsTouches7j.size}/${projetsActifs30j.size} projets actifs touchés cette semaine` : "Aucun projet suivi pour l'instant", icon: "📁" },
       { nom: "Équilibre", score: scoreEquilibre, detail: `Énergie ${avgEnergie.toFixed(1)}/5 · Humeur ${avgHumeur.toFixed(1)}/5`, icon: "⚖️" },
     ],
   };

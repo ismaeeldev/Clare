@@ -9,7 +9,13 @@
 
 const ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages";
 const ANTHROPIC_VERSION = "2023-06-01";
-const MODEL = "claude-sonnet-4-5";
+// claude-sonnet-4-5 was retired by Anthropic on 2026-11-30 (every AI call
+// returned a 404 not_found_error). claude-sonnet-4-6 is the drop-in
+// replacement: it still supports the forced tool_choice this module relies
+// on (claude-sonnet-5-5 does NOT: "tool_choice type tool/any not supported").
+// Overridable without a code change via the CLAUDE_MODEL function secret.
+export const CLAUDE_MODEL = Deno.env.get("CLAUDE_MODEL") || "claude-sonnet-4-6";
+const MODEL = CLAUDE_MODEL;
 
 // Every client-side call into an edge function that uses this module has
 // its own timeout (e.g. chat-respond's 45s in ChatScreen.tsx) — but until

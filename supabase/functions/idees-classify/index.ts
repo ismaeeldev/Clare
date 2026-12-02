@@ -4,6 +4,7 @@
 // output (real JSON schema, not brace-slicing) per registry §1 rule 2.
 import { z } from "npm:zod@4";
 import { corsHeaders } from "../_shared/cors.ts";
+import { errorResponse } from "../_shared/errors.ts";
 import { getUserClient, getUserId } from "../_shared/auth.ts";
 import { buildFullContext } from "../_shared/fullContext.ts";
 import { buildSystemPrompt } from "../_shared/buildSystemPrompt.ts";
@@ -52,11 +53,17 @@ Deno.serve(async (req: Request) => {
     }
 
     const ctx = await buildFullContext(client, userId);
+    // The user's OWN known projects (distinct linked_project of their ideas).
+    // This prompt used to hard-code the developer's personal projects, so
+    // every customer's ideas could be filed under projects that are not theirs.
+    const { data: projectRows } = await client.from("ideas").select("linked_project").eq("user_id", userId).not("linked_project", "is", null).order("created_at", { ascending: false }).limit(60);
+    const knownProjects = [...new Set((projectRows ?? []).map((r) => String(r.linked_project ?? "").trim()).filter(Boolean))].slice(0, 15);
     const systemPrompt =
       buildSystemPrompt(ctx.profile, ctx.journal, ctx.agenda, ctx.finances, ctx.lieux) +
       `
 
-Si l'idée mentionne un projet connu (Kaërt Groupe, CourtierTravaux, Webenvue, Le Chemin Intérieur, Bloc d'Espoir, ou tout autre projet que l'utilisateur a mentionné), identifie-le dans "projet". Sinon mets null.`;
+Projets déjà connus de l'utilisateur : ${knownProjects.length > 0 ? knownProjects.join(", ") : "aucun pour l'instant"}.
+Si l'idée mentionne l'un de ces projets, ou un projet explicitement nommé dans le texte de l'idée, identifie-le dans "projet". Sinon mets null. N'invente jamais de nom de projet.`;
 
     try {
       const { result, usage } = await callClaudeStructured({
@@ -85,7 +92,6 @@ Si l'idée mentionne un projet connu (Kaërt Groupe, CourtierTravaux, Webenvue, 
       return new Response(JSON.stringify(fallback), { headers: { ...corsHeaders, "content-type": "application/json" } });
     }
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return new Response(JSON.stringify({ error: message }), { status: 500, headers: { ...corsHeaders, "content-type": "application/json" } });
+    return errorResponse("idees-classify", err);
   }
 });

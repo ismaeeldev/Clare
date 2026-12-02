@@ -3,9 +3,12 @@ import { useNavigate } from "react-router-dom";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useAuth } from "@/hooks/useAuth";
 import { loadProfile } from "@/lib/profileRepo";
+import { workoutStatusToSport } from "@/lib/sport";
 import { fetchEntries, fetchFinanceEntries } from "@/lib/journalRepo";
 import { fetchWeekCalendarItems } from "@/lib/agendaRepo";
-import { getWeekStart, getWeekEnd, dateKey } from "@/lib/dateUtils";
+import { getWeekStart, getWeekEnd, dateKey, briefWeekOffset } from "@/lib/dateUtils";
+import { fetchAcceptedPlan, type WeeklyPlanRow } from "@/lib/weeklyPlanRepo";
+import { fetchMealPlan, type MealPlanRow } from "@/lib/nutritionRepo";
 import type { BuildSystemPromptFinances, BuildSystemPromptProfile } from "@/lib/buildSystemPrompt";
 import type { CoherenceJournalEntry } from "@/lib/calculerCoherence";
 import { PrepDimancheScreen } from "./PrepDimancheScreen";
@@ -29,6 +32,9 @@ export function PrepDimancheRoute() {
   const [agenda, setAgenda] = useState<PrepDimancheAgendaItem[]>([]);
   const [finances, setFinances] = useState<BuildSystemPromptFinances>({});
   const [loadingData, setLoadingData] = useState(true);
+  const [acceptedPlan, setAcceptedPlan] = useState<WeeklyPlanRow | null>(null);
+  const [plannedMeals, setPlannedMeals] = useState<MealPlanRow[]>([]);
+  const [persons, setPersons] = useState(1);
 
   useEffect(() => {
     if (authLoading || !user) return;
@@ -39,21 +45,29 @@ export function PrepDimancheRoute() {
       // this just needs to comfortably cover that range.
       const weekEnd = getWeekEnd(getWeekStart(1));
 
+      // The week this preparation is FOR (Fri-Sun -> next week).
+      const plannedWeekKey = dateKey(getWeekStart(briefWeekOffset()));
+
       try {
-        const [savedProfile, journalRows, calendarItems, financeRows] = await Promise.all([
+        const [savedProfile, journalRows, calendarItems, financeRows, plan, meals] = await Promise.all([
           loadProfile(user.id).catch(() => null),
           fetchEntries(user.id, 30).catch(() => []),
           fetchWeekCalendarItems(user.id, weekStart.toISOString(), weekEnd.toISOString()).catch(() => []),
           fetchFinanceEntries(user.id, 100).catch(() => []),
+          fetchAcceptedPlan(user.id, plannedWeekKey).catch(() => null),
+          fetchMealPlan(user.id, plannedWeekKey).catch(() => [] as MealPlanRow[]),
         ]);
+        setAcceptedPlan(plan);
+        setPlannedMeals(meals);
 
         if (savedProfile) {
+          setPersons(Math.max(1, Math.round(Number(savedProfile.form.personnes) || 1)));
           setProfile({
             prenom: savedProfile.form.prenom,
             alimentation: savedProfile.form.alimentation,
             equipements: savedProfile.equipements.join(", "),
             tempsCuisine: savedProfile.form.tempsCuisine,
-            sport: savedProfile.form.objectifSport,
+            sport: savedProfile.form.sport,
           });
         }
 
@@ -62,7 +76,7 @@ export function PrepDimancheRoute() {
             date: j.entry_date,
             energie: j.energy ?? undefined,
             humeur: j.mood ?? undefined,
-            sport: j.workout_status ?? undefined,
+            sport: workoutStatusToSport(j.workout_status),
             revenus: j.revenue ?? undefined,
             depenses: j.expenses ?? undefined,
             texte: j.text_content ?? undefined,
@@ -113,8 +127,10 @@ export function PrepDimancheRoute() {
       finances={finances}
       focusLog={[]}
       onBack={() => navigate("/home")}
-      onBriefSaved={() => {}}
       loading={loadingData}
+      acceptedPlan={acceptedPlan}
+      plannedMeals={plannedMeals}
+      persons={persons}
     />
   );
 }

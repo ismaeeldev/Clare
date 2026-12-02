@@ -3,6 +3,7 @@
 // HTTP handler (client-facing) and by meal-plan-generate (in-process, same
 // Deno isolate, to avoid an extra network hop for something that's already
 // a same-runtime function call).
+// @ts-ignore Deno "npm:" specifier; type-only import, erased at runtime (also imported by vitest)
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 
 export interface IngredientInput {
@@ -123,62 +124,178 @@ function scale(value: number | null, grams: number): number | null {
  * names never literally contain a plain phrase like "riz blanc cuit" as a
  * substring, so it matched nothing at all on real data.
  */
+// PERF (client test B2): the original findBestMatch re-normalised and
+// re-tokenised EVERY one of the ~3500-4500 food rows for EVERY ingredient
+// (and twice: exact pass + token pass). A 7-day plan has ~150 ingredients,
+// i.e. ~1M normalize/regex/Set operations in one request, which blows the
+// Edge Function CPU budget (WORKER_RESOURCE_LIMIT, 546) and kills the
+// request with no useful error. The food table is now indexed ONCE per
+// request (per foods array) and each ingredient name is memoised. The
+// matching RULES below are unchanged.
+interface IndexedFood {
+  row: FoodRow;
+  norm: string;
+  tokens: Set<string>;
+  headToken: string | undefined;
+}
+interface FoodIndex {
+  bySource: Record<"ciqual" | "off", IndexedFood[]>;
+  memo: Map<string, FoodRow | null>;
+}
+const INDEX_CACHE = new WeakMap<FoodRow[], FoodIndex>();
+
+function getIndex(foods: FoodRow[]): FoodIndex {
+  let idx = INDEX_CACHE.get(foods);
+  if (idx) return idx;
+  idx = { bySource: { ciqual: [], off: [] }, memo: new Map() };
+  for (const row of foods) {
+    const tokens = tokenize(row.name);
+    idx.bySource[row.source === "off" ? "off" : "ciqual"].push({ row, norm: normalize(row.name), tokens, headToken: [...tokens][0] });
+  }
+  INDEX_CACHE.set(foods, idx);
+  return idx;
+}
+
 function findBestMatch(name: string, candidates: FoodRow[]): FoodRow | null {
+  const idx = getIndex(candidates);
+  const memoKey = name;
+  if (idx.memo.has(memoKey)) return idx.memo.get(memoKey) ?? null;
+  const result = findBestMatchUncached(name, idx);
+  idx.memo.set(memoKey, result);
+  return result;
+}
+
+// FALLBACKS (client test: 18-20% of real ingredient lines matched no food, or
+// matched a null-kcal row, so their kcal were silently counted as 0 and daily
+// totals were under-reported). The ORIGINAL matching rules above are tried
+// first and are never overridden when they find a row with a kcal value, so
+// nothing that already resolved can change. Only when they fail (no match, or
+// a null-kcal row) do these run, in order:
+//   1. ALIASES: explicit, verified CIQUAL names for ingredient phrasings the
+//      AI uses constantly but CIQUAL words differently.
+//   2. Noise-stripped retry: drop words CIQUAL never uses ("halal", "frais",
+//      "moulu", "en boîte", "émincé"...) from the INGREDIENT's tokens, accept
+//      only a candidate whose head word is in the ingredient, that has a kcal
+//      value, and that is not a prepared dish/dessert/sauce.
+const NOISE_TOKENS = new Set(
+  [
+    "halal", "bio", "frais", "fraiche", "surgele", "congele", "boite", "conserve", "moulu", "moulue", "cube", "maison", "entier", "entiere",
+    "grand", "petit", "gros", "moyen", "environ", "piece", "portion", "en", "fume", "fumee", "effile", "denoyaute", "emince", "desosse",
+    "rape", "hache", "concasse", "melange", "pave", "filet", "tranche", "tranchee", "coupe", "decortique", "pele", "lave", "nature",
+  ].map(stem)
+);
+const PREPARED_DISH = /\b(tarte|creme de|farci|omelette|gratin|salade de|sauce|pizza|quiche|soupe|plat|dessert|glace|sorbet|confiture|jus|boisson|biscuit|gateau|cake|petit pot|prepare|fromage de tete|pate)\b/;
+
+const ALIASES: { when: RegExp; row: string | ((n: string) => string) }[] = [
+  { when: /^tomates?( concassees?| pelees?)?( en boite| en conserve)$|^tomates? (concassees?|pelees?)$/, row: "Tomate, pelée, appertisée, égouttée" },
+  { when: /^tomates?$/, row: "Tomate ronde, crue" },
+  { when: /^pois chiches? (en conserve|en boite|cuits?)/, row: "Pois chiche, appertisé, égoutté" },
+  { when: /^thon (en conserve|en boite)/, row: "Thon, au naturel, appertisé, égoutté" },
+  { when: /^(filet|pave) de saumon|^saumon frais/, row: "Saumon, élevage, cru" },
+  { when: /^creme fraiche (legere|allegee)|^creme (liquide )?legere/, row: "Crème 12 à 25% MG, légère, épaisse, rayon frais" },
+  { when: /^creme fraiche|^creme epaisse/, row: "Crème 30% MG, épaisse, rayon frais" },
+  { when: /^amandes? (effilees?|emondees?)/, row: "Amande, émondée, sans sel ajouté" },
+  { when: /^boeuf (a sauter|a bourguignon|en des|en cubes)/, row: "Boeuf, à bourguignon ou pot-au-feu, cru" },
+  { when: /^semoule (moyenne|fine|grosse)/, row: "Semoule de blé dur, crue" },
+  { when: /^boeuf hachee?\b/, row: (n) => (/\b5 ?%/.test(n) ? "Boeuf, steak haché 5% MG cuit" : /\b10 ?%/.test(n) ? "Boeuf, steak haché 10% MG cuit" : "Boeuf, steak haché 15% MG cuit") },
+  { when: /^yaourt grec/, row: "Yaourt à la grecque nature" },
+  { when: /^mais( doux)?( en conserve| en boite)?$/, row: "Maïs doux, appertisé, égoutté" },
+  { when: /^granola|^muesli/, row: "Muesli (aliment moyen)" },
+  { when: /^dinde hachee?/, row: "Dinde, viande crue" },
+];
+
+// OVERRIDES run BEFORE the generic matcher because the generic matcher gets
+// them badly WRONG with a real kcal value: "Lait d'amande" matched "Chocolat
+// au lait aux fruits secs" (559 kcal/100 g instead of ~36), which inflated a
+// porridge to 1238 kcal. Plant milks are exactly what a lactose-free profile
+// uses all week, so they must be exact.
+const OVERRIDES: { when: RegExp; row: string }[] = [
+  { when: /^(lait|boisson) (d |de |a l |a la |au )?(l )?amande/, row: "Boisson à l'amande, nature, sans sucres ajoutés, non enrichie, préemballée" },
+  { when: /^(lait|boisson) (d |de |a l |a la |au )?(l )?avoine/, row: "Boisson à l'avoine, nature, sans sucres ajoutés, non enrichie, préemballée" },
+  { when: /^(lait|boisson) (d |de |au |a l )?(l )?soja/, row: "Boisson au soja, préemballée (aliment moyen)" },
+  { when: /^(lait|boisson) (de |au |a l )?(l )?riz/, row: "Boisson au riz, nature, préemballée" },
+  { when: /^(sauce )?tahini?\b|^puree de sesame/, row: "Tahin ou purée de sésame" },
+  { when: /^creme de (lait de )?coco/, row: "Lait de coco" },
+  { when: /^fruits rouges?/, row: "Framboise, crue" },
+];
+// A generic match that is a prepared dish / sweet when the ingredient is a
+// plain food is never trusted (e.g. "Chocolat au lait..." for a milk).
+const DISH_HEAD = /^(chocolat|biscuit|tarte|gateau|glace|dessert|creme dessert|barre|bonbon|confiserie|sauce|salade|plat|soupe|quiche|pizza|sandwich|burger|boisson|cocktail|viennoiserie|pate a)\b/;
+
+function findOverride(name: string, idx: FoodIndex): FoodRow | null {
+  const n = normalize(name).replace(/[^a-z0-9%\s]/g, " ").replace(/\s+/g, " ").trim();
+  for (const o of OVERRIDES) {
+    if (!o.when.test(n)) continue;
+    const wanted = normalize(o.row);
+    const hit = idx.bySource.ciqual.find((c) => c.norm === wanted && c.row.kcal_per_100g !== null);
+    if (hit) return hit.row;
+  }
+  return null;
+}
+
+function findFallback(name: string, idx: FoodIndex): FoodRow | null {
+  const n = normalize(name).replace(/[^a-z0-9%\s]/g, " ").replace(/\s+/g, " ").trim();
+  for (const al of ALIASES) {
+    if (!al.when.test(n)) continue;
+    const wanted = normalize(typeof al.row === "function" ? al.row(n) : al.row);
+    const hit = idx.bySource.ciqual.find((c) => c.norm === wanted && c.row.kcal_per_100g !== null);
+    if (hit) return hit.row;
+  }
+  const cleaned = new Set([...tokenize(name)].filter((t) => !NOISE_TOKENS.has(t)));
+  if (cleaned.size === 0) return null;
+  let best: { row: FoodRow; extra: number } | null = null;
+  for (const c of idx.bySource.ciqual) {
+    if (c.row.kcal_per_100g === null || c.tokens.size === 0 || c.headToken === undefined || !cleaned.has(c.headToken)) continue;
+    if (PREPARED_DISH.test(c.norm)) continue;
+    let contained = 0;
+    for (const t of cleaned) if (c.tokens.has(t)) contained++;
+    if (contained !== cleaned.size) continue; // every remaining ingredient word must be in the food name
+    const extra = c.tokens.size - cleaned.size;
+    if (!best || extra < best.extra) best = { row: c.row, extra };
+  }
+  return best?.row ?? null;
+}
+
+function findBestMatchUncached(name: string, idx: FoodIndex): FoodRow | null {
+  const override = findOverride(name, idx);
+  if (override) return override;
+  const primary = findPrimary(name, idx);
+  const ingredientNorm = normalize(name);
+  const primaryIsWrongKind = primary ? DISH_HEAD.test(primary.name.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")) && !DISH_HEAD.test(ingredientNorm) : false;
+  if (primary && primary.kcal_per_100g !== null && !primaryIsWrongKind) return primary;
+  return findFallback(name, idx) ?? (primaryIsWrongKind ? null : primary);
+}
+
+function findPrimary(name: string, idx: FoodIndex): FoodRow | null {
   const targetTokens = tokenize(name);
   if (targetTokens.size === 0) return null;
   const target = normalize(name);
-  const bySource = (source: "ciqual" | "off") => candidates.filter((c) => c.source === source);
 
   for (const source of ["ciqual", "off"] as const) {
-    const pool = bySource(source);
-    const exact = pool.find((c) => normalize(c.name) === target);
-    if (exact) return exact;
+    const exact = idx.bySource[source].find((c) => c.norm === target);
+    if (exact) return exact.row;
   }
 
   for (const source of ["ciqual", "off"] as const) {
-    const pool = bySource(source);
     const fullMatches: { candidate: FoodRow; headMatches: boolean; lengthDiff: number; hasKcal: boolean }[] = [];
-    for (const candidate of pool) {
-      const candidateTokens = tokenize(candidate.name);
+    for (const c of idx.bySource[source]) {
+      const candidateTokens = c.tokens;
       if (candidateTokens.size === 0) continue;
       const smaller = candidateTokens.size <= targetTokens.size ? candidateTokens : targetTokens;
       const larger = candidateTokens.size <= targetTokens.size ? targetTokens : candidateTokens;
       let containedCount = 0;
       for (const t of smaller) if (larger.has(t)) containedCount++;
       if (containedCount !== smaller.size) continue;
-      const candidateHeadToken = [...candidateTokens][0];
       fullMatches.push({
-        candidate,
-        headMatches: candidateHeadToken !== undefined && targetTokens.has(candidateHeadToken),
+        candidate: c.row,
+        headMatches: c.headToken !== undefined && targetTokens.has(c.headToken),
         lengthDiff: Math.abs(candidateTokens.size - targetTokens.size),
-        hasKcal: candidate.kcal_per_100g !== null,
+        hasKcal: c.row.kcal_per_100g !== null,
       });
     }
     if (fullMatches.length === 0) continue;
-    // Sort key, in priority order — each tier only breaks ties left by the
-    // one before it:
-    //  1. headMatches: does the candidate's first word (its most likely
-    //     category head, e.g. "Amande" vs "Dragée") appear in the
-    //     ingredient's own words? Prefers a raw ingredient over a
-    //     prepared/branded product that merely mentions it in passing
-    //     (found live: "Amandes" was matching "Dragée amande" — a candy —
-    //     over "Amande, avec peau, sans sel ajouté" — plain almonds —
-    //     because the candy's shorter name won on token-count alone).
-    //  2. lengthDiff: closest word-count to the ingredient's own (found
-    //     live: without this, a short ingredient matched a long compound
-    //     dish name that merely contained the same words, e.g. "Huile
-    //     d'olive" matching "Sardine, à l'huile d'olive, appertisée,
-    //     égouttée" instead of "Huile d'olive vierge extra").
-    //  3. hasKcal: a candidate with a real value beats one whose own kcal
-    //     cell is null (found live: "Lait entier" tied against "Lait
-    //     entier, cru" (null) before this, and null won by iteration
-    //     order, silently turning a resolvable ingredient into
-    //     "incomplete_data").
-    // Still an imperfect heuristic without a real product database or
-    // embeddings-based matching — CIQUAL frequently has no single
-    // canonical entry for a bare ingredient name — but each tier here
-    // fixes a specific wrong match found by hand-verifying a real
-    // generated meal plan against CIQUAL in this session.
+    // Original tiers, unchanged (see git history for the live bug each fixed):
+    // 1. headMatches, 2. closest word count, 3. a real kcal value beats null.
     fullMatches.sort((a, b) => {
       if (a.headMatches !== b.headMatches) return a.headMatches ? -1 : 1;
       if (a.lengthDiff !== b.lengthDiff) return a.lengthDiff - b.lengthDiff;

@@ -40,7 +40,7 @@ export function NotificationBell({
       {unreadCount > 0 && (
         <span
           aria-hidden="true"
-          className="absolute -top-1 -right-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-solid px-1 text-[10px] font-extrabold text-white shadow-sm ring-2 ring-white"
+          className="absolute -top-1 -right-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-solid px-1 text-[11px] font-extrabold text-white shadow-sm ring-2 ring-white"
         >
           {unreadCount > 9 ? "9+" : unreadCount}
         </span>

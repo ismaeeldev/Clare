@@ -448,7 +448,7 @@ export function JournalScreen({ userId }: JournalScreenProps) {
                     id="journal-projet"
                     value={form.projet}
                     onChange={(e) => set("projet", e.target.value)}
-                    placeholder="ex : CourtierTravaux — landing page"
+                    placeholder="ex : Mon offre — page de présentation"
                     className="w-full rounded-xl border border-border bg-slate-50/50 px-3.5 py-2.5 text-sm text-navy placeholder:text-meta/60 outline-none focus:border-navy focus:bg-white transition-all"
                   />
                 </div>
@@ -649,7 +649,7 @@ export function JournalScreen({ userId }: JournalScreenProps) {
 
                   {derniereSeance && (
                     <div className="mt-2.5 rounded-xl border border-green/30 bg-green-soft px-3.5 py-2.5">
-                      <p className="mb-0.5 text-[10px] font-bold uppercase tracking-wider text-green-text">
+                      <p className="mb-0.5 text-[11px] font-bold uppercase tracking-wider text-green-text">
                         DERNIÈRE SÉANCE —{" "}
                         {new Date(derniereSeance.entry_date).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}
                       </p>

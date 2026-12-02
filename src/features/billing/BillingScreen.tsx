@@ -9,12 +9,17 @@ import {
 import { BackButton } from "@/components/ui/BackButton";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { LegalLinks } from "@/features/legal/LegalLinks";
+import { effectiveStatus, hasAccess } from "@/lib/subscriptionState";
+import { PricingNote } from "@/features/legal/PricingNote";
 import type { SubscriptionRow } from "@/lib/subscriptionsRepo";
 
 const STATUS_LABEL: Record<string, string> = {
   active: "Abonnement Actif",
   trialing: "Essai gratuit en cours",
   trial_expired: "Essai expiré",
+  renewing: "Renouvellement en cours",
+  expired: "Abonnement expiré",
   past_due: "Paiement en attente",
   canceled: "Annulé",
   incomplete: "Incomplet",
@@ -60,9 +65,9 @@ export function BillingScreen({
   // this is display only). Without this, the banner would keep claiming
   // "Essai gratuit en cours" forever after a trial genuinely expired,
   // even though every AI action would already be rejected server-side.
-  const trialExpired = subscription?.status === "trialing" && !!subscription.current_period_end && new Date(subscription.current_period_end) < new Date();
-  const status = trialExpired ? "trial_expired" : subscription?.status ?? null;
-  const isEntitled = status === "active" || status === "trialing";
+  // Date-aware status (shared with the entitlement hook and mirrored on the server): a stale "active" row whose period ended long ago must not read "next renewal on <past date>".
+  const status = effectiveStatus(subscription);
+  const isEntitled = hasAccess(status);
   // past_due/incomplete already have a live Stripe subscription (just
   // one needing a payment fix) — routing them through "S'abonner" would
   // hit stripe-checkout again, which only blocks a SECOND session for
@@ -76,7 +81,7 @@ export function BillingScreen({
   // while verifying the trial feature) — only "active" plus the two
   // already-has-a-real-subscription statuses above should route to the
   // portal button; a trial should see the normal subscribe CTA instead.
-  const showManageButton = status === "active" || hasExistingSubscription;
+  const showManageButton = status === "active" || status === "renewing" || (status === "expired" && !!subscription?.stripe_customer_id) || hasExistingSubscription;
 
   return (
     <div className="min-h-dvh pb-24 lg:pb-8 font-ui">
@@ -184,6 +189,10 @@ export function BillingScreen({
                           ? "Essai gratuit jusqu'au"
                           : status === "trial_expired"
                           ? "Essai expiré le"
+                          : status === "expired"
+                          ? "Dernière échéance connue le"
+                          : status === "renewing"
+                          ? "Échéance du"
                           : "Prochain renouvellement le"}{" "}
                         {new Date(subscription.current_period_end).toLocaleDateString("fr-FR", {
                           day: "numeric",
@@ -223,8 +232,11 @@ export function BillingScreen({
                 )}
               </div>
 
+              <PricingNote className="mt-4" />
               {portalError && <p className="mt-3 text-xs text-red-text">{portalError}</p>}
               {checkoutError && <p className="mt-3 text-xs text-red-text">{checkoutError}</p>}
+
+              <LegalLinks className="mt-3" />
 
               {/* What is included */}
               <div className="pt-5">

@@ -11,8 +11,9 @@
 // journal_entries directly; that only happens on the client's explicit
 // per-item or "Accept all" confirm (Step 4.4 task 3).
 import { corsHeaders } from "../_shared/cors.ts";
+import { errorResponse } from "../_shared/errors.ts";
 import { getUserClient, getUserId } from "../_shared/auth.ts";
-import { callClaudeStructured, logTokenUsage } from "../_shared/claude.ts";
+import { callClaudeStructured, logTokenUsage, CLAUDE_MODEL } from "../_shared/claude.ts";
 import { clerkExtractOutputSchema } from "../_shared/schemas.ts";
 import { checkDailyMessageLimit } from "../_shared/rateLimit.ts";
 import { checkEntitlement } from "../_shared/entitlement.ts";
@@ -151,7 +152,7 @@ Deno.serve(async (req: Request) => {
         explanation: `Idée notée dans le vide-tête : "${idea.text}"`,
         status: "proposed",
         prompt_version: PROMPT_VERSION,
-        model_id: "claude-sonnet-4-5",
+        model_id: CLAUDE_MODEL,
         idempotency_key: crypto.randomUUID(),
       });
     }
@@ -164,7 +165,7 @@ Deno.serve(async (req: Request) => {
         explanation: `Rendez-vous détecté dans le vide-tête : "${appt.title}" le ${appt.computed_date}`,
         status: "proposed",
         prompt_version: PROMPT_VERSION,
-        model_id: "claude-sonnet-4-5",
+        model_id: CLAUDE_MODEL,
         idempotency_key: crypto.randomUUID(),
       });
     }
@@ -177,7 +178,7 @@ Deno.serve(async (req: Request) => {
         explanation: `${fin.type === "revenue" ? "Revenu" : "Dépense"} détecté${fin.type === "revenue" ? "" : "e"} dans le vide-tête : ${fin.amount}€`,
         status: "proposed",
         prompt_version: PROMPT_VERSION,
-        model_id: "claude-sonnet-4-5",
+        model_id: CLAUDE_MODEL,
         idempotency_key: crypto.randomUUID(),
       });
     }
@@ -190,7 +191,7 @@ Deno.serve(async (req: Request) => {
         explanation: `État détecté dans le vide-tête : "${signal.note}"`,
         status: "proposed",
         prompt_version: PROMPT_VERSION,
-        model_id: "claude-sonnet-4-5",
+        model_id: CLAUDE_MODEL,
         idempotency_key: crypto.randomUUID(),
       });
     }
@@ -204,7 +205,6 @@ Deno.serve(async (req: Request) => {
 
     return new Response(JSON.stringify({ proposals: insertedRows }), { headers: { ...corsHeaders, "content-type": "application/json" } });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return new Response(JSON.stringify({ error: message }), { status: 500, headers: { ...corsHeaders, "content-type": "application/json" } });
+    return errorResponse("clerk-extract", err);
   }
 });

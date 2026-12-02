@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { apiCall } from "@/lib/apiClient";
+import { planToTasks, type PlanDayInput } from "@/lib/weeklyPlanTasks";
 
 /**
  * weeklyPlanRepo — Step 6's data layer for `weekly_plans` (docs/05_DataModel.md
@@ -74,4 +75,38 @@ export async function acceptWeeklyPlan(
   );
   if (error) throw error;
   return data as WeeklyPlanRow;
+}
+
+/**
+ * Turns an accepted plan into real tasks (visible in the Agenda task list and
+ * pickable in Mode focus). Safe on re-accept: the new rows are inserted FIRST,
+ * then the previous OPEN plan tasks of that week are removed (a failure in
+ * between can duplicate but never lose the user's tasks); done tasks are kept.
+ */
+export async function syncPlanTasks(userId: string, weekStartKey: string, jours: PlanDayInput[]): Promise<number> {
+  const rows = planToTasks(jours, weekStartKey);
+  const weekEndKey = new Date(Date.UTC(Number(weekStartKey.slice(0, 4)), Number(weekStartKey.slice(5, 7)) - 1, Number(weekStartKey.slice(8, 10)) + 6)).toISOString().split("T")[0];
+
+  const { data: previous, error: prevError } = await apiCall(() =>
+    Promise.resolve(
+      supabase.from("tasks").select("id").eq("user_id", userId).eq("source", "weekly_plan").eq("status", "open").gte("due_date", weekStartKey).lte("due_date", weekEndKey)
+    )
+  );
+  if (prevError) throw prevError;
+
+  if (rows.length > 0) {
+    const { error } = await apiCall(() =>
+      Promise.resolve(
+        supabase.from("tasks").insert(rows.map((r) => ({ user_id: userId, title: r.title, due_date: r.due_date, priority: r.priority, source: "weekly_plan" })))
+      )
+    );
+    if (error) throw error;
+  }
+
+  const oldIds = ((previous ?? []) as { id: string }[]).map((r) => r.id);
+  if (oldIds.length > 0) {
+    const { error } = await apiCall(() => Promise.resolve(supabase.from("tasks").delete().in("id", oldIds)));
+    if (error) throw error;
+  }
+  return rows.length;
 }

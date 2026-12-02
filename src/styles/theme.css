@@ -21,8 +21,8 @@
   --color-red-soft: #d94f3d15;
   --color-amber: #e07b39;
   --color-amber-soft: #e07b3915;
-  --color-purple: #7c5cbf;
-  --color-purple-soft: #7c5cbf15;
+  --color-purple: #2d3561; /* was violet #7c5cbf: off-charter (client test E4). Name kept for compatibility, value is now the navy-blue accent (= --navy-700) */
+  --color-purple-soft: #2d356112;
   --color-text: #1a1f3c;
   --color-text-mid: #5a5f7a;
   --color-text-light: #9a9fb8;
@@ -52,7 +52,7 @@
   --color-green-text: #227453; /* 4.83:1 on --color-bg-dark */
   --color-red-text: #b84334; /* 4.58:1 on --color-bg-dark */
   --color-amber-text: #9d5628; /* 4.70:1 on --color-bg-dark */
-  --color-purple-text: #7657b5; /* 4.69:1 on --color-bg-dark */
+  --color-purple-text: #2d3561; /* navy-blue accent text, ~9:1 on --color-bg-dark */
 
   /* --color-red-solid (added Step 8, 2026-09-03): white text on the raw
      --color-red as a solid button fill is only 4.09:1 — fails AA for
@@ -187,5 +187,5 @@
      navy — lightened (not darkened, since the background is now dark)
      variants for those two only. */
   --color-red-text: #db5847; /* 4.66:1 on dark --color-bg */
-  --color-purple-text: #9074c9; /* 4.68:1 on dark --color-bg */
+  --color-purple-text: #aab4e8; /* light periwinkle-blue accent on dark navy, ~8:1 */
 }

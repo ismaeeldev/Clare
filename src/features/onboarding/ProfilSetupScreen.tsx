@@ -175,7 +175,7 @@ export function ProfilSetupScreen({ onDone }: { onDone: (profile: ProfilForm & {
           <div className="flex flex-col gap-5">
             <Input
               label="Ton secteur d'activité"
-              placeholder="BTP, conseil, artisanat, commerce..."
+              placeholder="ex : coaching, conseil, artisanat, commerce, santé..."
               value={form.secteur}
               onChange={(e) => set("secteur", e.target.value)}
               autoFocus
@@ -390,7 +390,7 @@ export function ProfilSetupScreen({ onDone }: { onDone: (profile: ProfilForm & {
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-gold">
                   ◈ Synthèse de ton Profil Claré
                 </span>
-                <span className="rounded-full bg-gold/10 px-2 py-0.5 text-[10px] font-bold text-gold">
+                <span className="rounded-full bg-gold/10 px-2 py-0.5 text-[11px] font-bold text-gold">
                   Prêt à démarrer
                 </span>
               </div>

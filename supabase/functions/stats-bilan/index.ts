@@ -6,6 +6,7 @@
 // matching the registry's explicit rule that AI may summarize deterministic
 // numbers but never generate them.
 import { corsHeaders } from "../_shared/cors.ts";
+import { errorResponse } from "../_shared/errors.ts";
 import { getUserClient, getUserId } from "../_shared/auth.ts";
 import { buildFullContext } from "../_shared/fullContext.ts";
 import { buildSystemPrompt } from "../_shared/buildSystemPrompt.ts";
@@ -98,7 +99,6 @@ Projets travaillés : ${(stats.projets ?? []).map(([nom, c]) => `${nom} (${c}j)`
 
     return new Response(JSON.stringify(bilan), { headers: { ...corsHeaders, "content-type": "application/json" } });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return new Response(JSON.stringify({ error: message }), { status: 500, headers: { ...corsHeaders, "content-type": "application/json" } });
+    return errorResponse("stats-bilan", err);
   }
 });

@@ -3,6 +3,7 @@
 // nutrition-plan (see that function's header comment) — not fixed here,
 // out of Step 4.2's scope.
 import { corsHeaders } from "../_shared/cors.ts";
+import { errorResponse } from "../_shared/errors.ts";
 import { getUserClient, getUserId } from "../_shared/auth.ts";
 import { buildFullContext } from "../_shared/fullContext.ts";
 import { buildSystemPrompt } from "../_shared/buildSystemPrompt.ts";
@@ -78,7 +79,6 @@ Objectif nutritionnel : ${ctx.profile.objectifNutrition || "maintien"}. Cible ca
 
     return new Response(JSON.stringify(recette), { headers: { ...corsHeaders, "content-type": "application/json" } });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return new Response(JSON.stringify({ error: message }), { status: 500, headers: { ...corsHeaders, "content-type": "application/json" } });
+    return errorResponse("nutrition-recette", err);
   }
 });

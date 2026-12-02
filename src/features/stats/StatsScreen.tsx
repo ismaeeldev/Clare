@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { UpgradePrompt } from "@/components/ui/UpgradePrompt";
 import { callEdgeFunction } from "@/lib/edgeFunctions";
 import { calculerCoherence } from "@/lib/calculerCoherence";
+import { sportGoalDays, sportRatioLabel } from "@/lib/sport";
 import { dateKey } from "@/lib/dateUtils";
 import { useEntitlement } from "@/hooks/useEntitlement";
 import type { StatsBilan, StatsScreenProps } from "./types";
@@ -119,6 +120,7 @@ export function StatsScreen({ profile, journal, finances, weekFinances, focusLog
   // showing stale data) once a user has more history than that.
   const last7 = journal.slice(0, 7);
   const sportCount = last7.filter((j) => j.sport === "oui").length;
+  const sportGoal = sportGoalDays(profile?.sport);
   // Real finance_entries totals (weekFinances, from StatsRoute), not
   // journal_entries' separate rollup field — see StatsScreenProps'
   // weekFinances doc comment for why.
@@ -233,8 +235,8 @@ export function StatsScreen({ profile, journal, finances, weekFinances, focusLog
                   }}
                 />
               </div>
-              <span className="text-[10px] font-bold text-meta">{s.count}x</span>
-              <span className="text-[10px] text-text-muted">{s.label}</span>
+              <span className="text-[11px] font-bold text-meta">{s.count}x</span>
+              <span className="text-[11px] text-text-muted">{s.label}</span>
             </div>
           ))}
         </div>
@@ -328,7 +330,7 @@ export function StatsScreen({ profile, journal, finances, weekFinances, focusLog
               <Card className="h-full rounded-2xl border-none p-5.5 shadow-raised" style={{ background: "linear-gradient(135deg, var(--color-navy), var(--navy-700))" }}>
                 <div className="mb-4 flex items-center justify-between">
                   <div>
-                    <p className="mb-1 text-[10px] font-bold text-gold uppercase tracking-widest">
+                    <p className="mb-1 text-[11px] font-bold text-gold uppercase tracking-widest">
                       SCORE DE COHÉRENCE
                     </p>
                     <p className="m-0 text-xs text-white/70">Tes actions quotidiennes vs tes objectifs réels</p>
@@ -355,7 +357,7 @@ export function StatsScreen({ profile, journal, finances, weekFinances, focusLog
                           style={{ width: `${a.score}%`, background: a.score >= 70 ? "var(--color-green)" : a.score >= 40 ? "var(--color-amber)" : "var(--color-red)" }}
                         />
                       </div>
-                      <p className="mt-0.5 text-[10px] text-white/50">{a.detail}</p>
+                      <p className="mt-0.5 text-[11px] text-white/50">{a.detail}</p>
                     </div>
                   ))}
                 </div>
@@ -413,7 +415,7 @@ export function StatsScreen({ profile, journal, finances, weekFinances, focusLog
                           {focusParProjet[nom] !== undefined && (
                             <span className="font-bold text-purple-text">{focusParProjet[nom]}min</span>
                           )}
-                          <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-[10px] font-extrabold text-navy">
+                          <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-extrabold text-navy">
                             {count}j / 7
                           </span>
                         </div>
@@ -437,7 +439,7 @@ export function StatsScreen({ profile, journal, finances, weekFinances, focusLog
           {/* 2. Four Key Metrics (1 Row on Desktop) */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 w-full">
             {[
-              { icon: "🏃", label: "Sport", val: `${sportCount}/7 j`, sub: `Objectif : ${profile?.sport || "?"}`, color: "green", prog: sportCount, max: 7 },
+              { icon: "🏃", label: "Sport", val: sportRatioLabel(sportCount, sportGoal), sub: sportGoal > 0 ? `Objectif : ${sportGoal} séance${sportGoal > 1 ? "s" : ""}/sem` : "Objectif non défini", color: "green", prog: sportCount, max: sportGoal > 0 ? sportGoal : 7 },
               { icon: "⚡", label: "Énergie moy.", val: `${avgEnergie}/5`, sub: "Moyenne 7 jours", color: "gold", prog: parseFloat(avgEnergie) || 0, max: 5 },
               { icon: "😊", label: "Humeur moy.", val: `${avgHumeur}/5`, sub: "Moyenne 7 jours", color: "purple", prog: parseFloat(avgHumeur) || 0, max: 5 },
               { icon: "💶", label: "Dépenses", val: `${totalDep.toFixed(0)}€`, sub: "7 derniers jours", color: "red", prog: totalDep, max: 500 },
@@ -446,7 +448,7 @@ export function StatsScreen({ profile, journal, finances, weekFinances, focusLog
                 <div>
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-[20px]">{icon}</span>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-meta">{label}</span>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-meta">{label}</span>
                   </div>
                   <div className="text-[22px] font-extrabold tracking-tight mt-1" style={{ color: COLOR_VARS_TEXT[color] }}>
                     {val}
@@ -502,7 +504,7 @@ export function StatsScreen({ profile, journal, finances, weekFinances, focusLog
                 <Card className="border-none" style={{ background: "linear-gradient(135deg, var(--color-navy), var(--navy-700))" }}>
                   <div className="flex items-center justify-between">
                     <div>
-                      <p className="mb-1 text-[10px] font-bold text-gold" style={{ letterSpacing: "0.07em" }}>
+                      <p className="mb-1 text-[11px] font-bold text-gold" style={{ letterSpacing: "0.07em" }}>
                         SYNTHÈSE DU BILAN DE SEMAINE
                       </p>
                       <p className="m-0 text-[14px] font-medium text-white leading-relaxed">
@@ -563,7 +565,7 @@ export function StatsScreen({ profile, journal, finances, weekFinances, focusLog
                             i < (bilan.priorites_semaine_prochaine?.length ?? 0) - 1 ? "border-b border-border/60" : ""
                           }`}
                         >
-                          <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-lg bg-navy text-[10px] font-extrabold text-gold">{i + 1}</div>
+                          <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-lg bg-navy text-[11px] font-extrabold text-gold">{i + 1}</div>
                           <p className="m-0 text-xs text-navy font-semibold">{p}</p>
                         </div>
                       ))}

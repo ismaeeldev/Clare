@@ -73,11 +73,11 @@ export function StatTile({
       >
         {value}
       </div>
-      <div className="mt-0.5 text-[10px] font-bold uppercase tracking-wider text-meta">
+      <div className="mt-0.5 text-[11px] font-bold uppercase tracking-wider text-meta">
         {label}
       </div>
       {trend && (
-        <div className="mt-1 text-[9px] font-semibold text-green-text">
+        <div className="mt-1 text-[11px] font-semibold text-green-text">
           {trend}
         </div>
       )}

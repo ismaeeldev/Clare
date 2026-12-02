@@ -18,6 +18,7 @@ import { StatTile } from "@/components/ui/StatTile";
 import { NotificationBell } from "@/components/ui/NotificationBell";
 import { SkeletonBlock } from "@/components/ui/Skeleton";
 import { getMorningEvening, todayFr, todayKey } from "@/lib/dateUtils";
+import { sportGoalDays, sportRatioLabel } from "@/lib/sport";
 import { PreparedPanel } from "./PreparedPanel";
 import type { HomeProps } from "./types";
 
@@ -101,6 +102,7 @@ export function HomeScreen({
 
   const last7 = journal.slice(0, 7);
   const sportCount = last7.filter((j) => j.sport === "oui").length;
+  const sportGoal = sportGoalDays(profile?.sport);
   const avgEnergie = last7.length
     ? (last7.reduce((s, j) => s + (j.energie || 3), 0) / last7.length).toFixed(1)
     : "-";
@@ -127,13 +129,20 @@ export function HomeScreen({
     matin: `${emoji} ${salut} ${profile?.prenom || ""} — ${
       todayAgenda.length
         ? `${todayAgenda.length} engagement${todayAgenda.length > 1 ? "s" : ""} prévu${todayAgenda.length > 1 ? "s" : ""} aujourd'hui.`
-        : "Votre journée est totalement dégagée."
-    } Comment vous sentez-vous ce matin ?`,
-    aprem: `${emoji} ${salut} ${profile?.prenom || ""} — La matinée est bouclée. Voyons ensemble ce qui mérite votre attention pour cet après-midi.`,
-    soir: `${emoji} ${salut} ${profile?.prenom || ""} — Fin de journée. Déposez tout ce qui vous préoccupe : je m'occupe de le classer et de préparer demain.`,
+        : "Ta journée est totalement dégagée."
+    } Comment tu te sens ce matin ?`,
+    aprem: `${emoji} ${salut} ${profile?.prenom || ""} — La matinée est bouclée. Voyons ensemble ce qui mérite ton attention cet après-midi.`,
+    soir: `${emoji} ${salut} ${profile?.prenom || ""} — Fin de journée. Dépose tout ce qui te préoccupe : je m'occupe de le classer et de préparer demain.`,
   };
 
-  const jourAuj = dernierBrief?.data?.jours?.find((j) => j.date === todayKey());
+  // Today's entry of the accepted plan; when there is none (e.g. the plan is
+  // for NEXT week, prepared on a Friday-Sunday) show the next planned day
+  // instead of "no plan" so the accepted plan is never invisible on Home.
+  const planJours = dernierBrief?.data?.jours ?? [];
+  const isNewUser = journal.length === 0 && agenda.length === 0 && !dernierBrief;
+  const jourToday = planJours.find((j) => j.date === todayKey());
+  const jourUpcoming = jourToday ? undefined : [...planJours].filter((j) => j.date > todayKey()).sort((a, b) => a.date.localeCompare(b.date))[0];
+  const jourAuj = jourToday ?? jourUpcoming;
   const prepHighlighted = isDimanche || joursSansBrief > 6;
 
   if (loading) {
@@ -191,10 +200,10 @@ export function HomeScreen({
           <motion.div variants={STAGGER_ITEM}>
             <StatTile 
               icon="🏃" 
-              value={`${sportCount}/7`} 
+              value={sportRatioLabel(sportCount, sportGoal)}
               label="Séances sport" 
               valueColor="green" 
-              trend={sportCount >= 3 ? "Objectif atteint" : "En cours"} 
+              trend={sportGoal > 0 ? (sportCount >= sportGoal ? "Objectif atteint" : `Objectif : ${sportGoal} séance${sportGoal > 1 ? "s" : ""}/sem`) : "Objectif non défini"}
             />
           </motion.div>
           <motion.div variants={STAGGER_ITEM}>
@@ -220,7 +229,7 @@ export function HomeScreen({
                 <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gold-soft text-gold-text text-sm">
                   💰
                 </div>
-                <span className={`text-[10px] font-bold ${enAvance ? "text-green-text" : "text-amber-text"}`}>
+                <span className={`text-[11px] font-bold ${enAvance ? "text-green-text" : "text-amber-text"}`}>
                   {enAvance ? "En avance" : "En cours"}
                 </span>
               </div>
@@ -228,7 +237,7 @@ export function HomeScreen({
                 <div className="font-ui text-[15px] font-extrabold tabular-nums tracking-tight text-navy">
                   {moisCA} €
                 </div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-meta">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-meta">
                   Objectif CA : {objectifCA || 0} €
                 </div>
               </div>
@@ -301,13 +310,40 @@ export function HomeScreen({
                 <p className="mt-0.5 text-[12px] text-meta font-medium">
                   {dernierBrief
                     ? `Dernier brief validé : ${joursSansBrief === 0 ? "aujourd'hui" : `il y a ${joursSansBrief}j`}`
-                    : "3 minutes pour orchestrer toute votre semaine"}
+                    : "3 minutes pour organiser toute ta semaine"}
                 </p>
               </div>
               <div className="flex h-8 w-8 items-center justify-center rounded-full text-meta transition-transform group-hover:translate-x-1">
                 <ChevronRight size={18} />
               </div>
             </button>
+
+            {/* First launch (client test E7): ten modules and no guidance. A new account sees a 3-step "start here" path; it disappears as soon as the user has any activity. */}
+            {isNewUser && (
+              <div data-testid="start-here" className="rounded-2xl border border-gold/30 bg-gold-soft/60 p-5">
+                <p className="m-0 font-display text-[15px] font-extrabold text-navy">👋 Commence ici — 3 étapes</p>
+                <p className="mt-1 text-[12px] font-medium text-text-mid">Pas besoin de tout explorer : voilà le chemin le plus court.</p>
+                <ol className="m-0 mt-3 flex list-none flex-col gap-2 p-0">
+                  {[
+                    { n: 1, label: "Dis bonjour à Claré et pose-lui ta première question", to: "chat" },
+                    { n: 2, label: "Prépare ta semaine en 3 minutes", to: "prep" },
+                    { n: 3, label: "Génère ton plan repas et ta liste de courses", to: "nutrition" },
+                  ].map((step) => (
+                    <li key={step.n}>
+                      <button
+                        type="button"
+                        onClick={() => onNav(step.to)}
+                        className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl border border-border/70 bg-white px-3 py-2 text-left font-ui text-[13px] font-semibold text-navy transition-colors hover:border-gold/60"
+                      >
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-navy text-[12px] font-extrabold text-white">{step.n}</span>
+                        <span className="flex-1">{step.label}</span>
+                        <ChevronRight size={16} className="shrink-0 text-meta" />
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
 
             {/* Claré Prepared AI Proposals with Markdown Support */}
             <PreparedPanel
@@ -330,7 +366,7 @@ export function HomeScreen({
                       ◈
                     </span>
                     <span className="text-label font-bold uppercase tracking-wider text-gold">
-                      PLAN DU JOUR · AUTO-RÉGLÉ
+                      {jourToday || !jourUpcoming ? "PLAN DU JOUR · AUTO-RÉGLÉ" : `PROCHAIN JOUR PLANIFIÉ · ${jourUpcoming.jour} ${jourUpcoming.date.slice(8, 10)}/${jourUpcoming.date.slice(5, 7)}`}
                     </span>
                   </div>
                   <span className="text-[11px] font-medium text-white/60 group-hover:text-gold transition-colors">
@@ -342,7 +378,7 @@ export function HomeScreen({
                   <div className="space-y-3">
                     {jourAuj.ajuste && (
                       <div className="inline-flex items-center gap-1.5 rounded-lg bg-gold/15 px-2.5 py-1 text-[11px] font-bold text-gold">
-                        <span>🔄 Ajusté en temps réel selon vos saisies</span>
+                        <span>🔄 Ajusté en temps réel selon tes saisies</span>
                       </div>
                     )}
                     {jourAuj.ajustement && (
@@ -361,16 +397,25 @@ export function HomeScreen({
                         💡 {jourAuj.conseil}
                       </p>
                     )}
-                    <div className="flex flex-wrap gap-2.5 pt-1">
-                      <div className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.06] px-3 py-1.5 text-[12px] text-white">
-                        <span>🍽️ Déjeuner :</span>
-                        <span className="font-semibold text-gold">{jourAuj.repasMidi}</span>
+                    {jourAuj.tache_1 && (
+                      <p className="rounded-xl border border-gold/20 bg-gold/10 p-3 text-body-sm text-white/90 leading-relaxed">🎯 {jourAuj.tache_1}</p>
+                    )}
+                    {(jourAuj.repasMidi || jourAuj.repasSoir) && (
+                      <div className="flex flex-wrap gap-2.5 pt-1">
+                        {jourAuj.repasMidi && (
+                          <div className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.06] px-3 py-1.5 text-[12px] text-white">
+                            <span>🍽️ Déjeuner :</span>
+                            <span className="font-semibold text-gold">{jourAuj.repasMidi}</span>
+                          </div>
+                        )}
+                        {jourAuj.repasSoir && (
+                          <div className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.06] px-3 py-1.5 text-[12px] text-white">
+                            <span>🌙 Dîner :</span>
+                            <span className="font-semibold text-gold">{jourAuj.repasSoir}</span>
+                          </div>
+                        )}
                       </div>
-                      <div className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.06] px-3 py-1.5 text-[12px] text-white">
-                        <span>🌙 Dîner :</span>
-                        <span className="font-semibold text-gold">{jourAuj.repasSoir}</span>
-                      </div>
-                    </div>
+                    )}
                   </div>
                 ) : (
                   <p className="text-body-sm text-white/80">
@@ -405,7 +450,7 @@ export function HomeScreen({
                     >
                       <div className="min-w-[52px] text-center">
                         <div className="text-body-sm font-extrabold text-navy tabular-nums">{ev.heure}</div>
-                        {ev.duree && <div className="text-[10px] font-semibold text-meta">{ev.duree}</div>}
+                        {ev.duree && <div className="text-[11px] font-semibold text-meta">{ev.duree}</div>}
                       </div>
                       <div className="h-7 w-px bg-border" />
                       <TypeDot type={ev.type} />
@@ -433,7 +478,7 @@ export function HomeScreen({
                     Vigilance : Fatigue {fatigue === "critique" ? "critique" : "élevée"}
                   </p>
                   <p className="text-[12px] text-text-mid leading-relaxed">
-                    {nuitsDifficiles} journées à faible énergie sur 7 — Claré vous conseille d'alléger vos obligations.
+                    {nuitsDifficiles} journées à faible énergie sur 7 — Claré te conseille d'alléger tes obligations.
                   </p>
                 </div>
               </div>
@@ -450,7 +495,7 @@ export function HomeScreen({
                     Série active : {streak} dimanche{streak > 1 ? "s" : ""} consécutif{streak > 1 ? "s" : ""}
                   </p>
                   <p className="mt-0.5 text-[11px] text-meta">
-                    Votre régularité est le socle de votre clarté d'esprit.
+                    Ta régularité est le socle de ta clarté d'esprit.
                   </p>
                 </div>
               </div>
@@ -469,7 +514,7 @@ export function HomeScreen({
                 <div className="flex-1">
                   <p className="font-display text-heading font-extrabold text-white">Vide-tête du soir</p>
                   <p className="mt-1 text-[12px] text-gold/90 leading-snug">
-                    Déposez tout ce qui tourne dans votre esprit. Claré structure et organise tout.
+                    Dépose tout ce qui tourne dans ta tête. Claré structure et organise tout.
                   </p>
                 </div>
                 <ArrowRight size={18} className="text-gold transition-transform group-hover:translate-x-1" />
@@ -543,7 +588,7 @@ export function HomeScreen({
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className={`font-display text-[13px] font-extrabold ${color}`}>{label}</p>
-                      <p className="text-[10px] text-meta truncate">{sub}</p>
+                      <p className="text-[11px] text-meta truncate">{sub}</p>
                     </div>
                   </button>
                 ))}

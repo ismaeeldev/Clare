@@ -4,6 +4,7 @@
 // Guardrail: every claim in the welcome text must be traceable to a real
 // field in the input context — no fabricated stats.
 import { corsHeaders } from "../_shared/cors.ts";
+import { errorResponse } from "../_shared/errors.ts";
 import { getUserClient, getUserId } from "../_shared/auth.ts";
 import { buildCompactContext } from "../_shared/context.ts";
 import { callClaudeStructured, logTokenUsage } from "../_shared/claude.ts";
@@ -13,7 +14,7 @@ import { checkEntitlement } from "../_shared/entitlement.ts";
 const MAX_TOKENS = 300;
 
 function buildSystemPrompt(mode: "matin" | "aprem" | "soir", ctx: Awaited<ReturnType<typeof buildCompactContext>>): string {
-  return `Tu es Claré, l'assistant de vie personnel d'un(e) entrepreneur(se) indépendant(e) français(e). Génère un message d'accueil court (1-2 phrases), chaleureux et direct, jamais corporate.
+  return `Tu es Claré, l'assistant de vie personnel d'un(e) entrepreneur(se) indépendant(e) français(e). Génère un message d'accueil court (1-2 phrases), chaleureux et direct, jamais corporate. TUTOIE l'utilisateur (jamais de vouvoiement). Texte simple, sans markdown.
 
 Contexte réel de l'utilisateur (n'invente RIEN au-delà de ces faits) :
 - Prénom : ${ctx.displayName || "non renseigné"}
@@ -69,7 +70,6 @@ Deno.serve(async (req: Request) => {
 
     return new Response(JSON.stringify(parsed), { headers: { ...corsHeaders, "content-type": "application/json" } });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return new Response(JSON.stringify({ error: message }), { status: 500, headers: { ...corsHeaders, "content-type": "application/json" } });
+    return errorResponse("chat-welcome", err);
   }
 });

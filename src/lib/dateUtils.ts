@@ -75,3 +75,15 @@ export function formatWeekRangeFr(weekStart: Date, weekEnd: Date): string {
   const endLabel = end.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
   return `${startLabel} – ${endLabel}`;
 }
+
+/**
+ * Offset (in weeks) of the week a "préparation de semaine" is FOR: Friday,
+ * Saturday and Sunday prepare the UPCOMING week, Monday-Thursday the current
+ * one. Mirrors `briefWeek()` in supabase/functions/_shared/weekDates.ts (the
+ * server computes the authoritative dates; this lets the client look up the
+ * matching saved plan before generating anything).
+ */
+export function briefWeekOffset(from = new Date()): 0 | 1 {
+  const day = from.getDay(); // 0 = Sunday
+  return day === 0 || day >= 5 ? 1 : 0;
+}

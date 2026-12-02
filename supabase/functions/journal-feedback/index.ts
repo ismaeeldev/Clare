@@ -8,6 +8,7 @@
 // successful save (never blocking the save itself — the entry is already
 // safely persisted by the time this runs, matching CLA-FR-011).
 import { corsHeaders } from "../_shared/cors.ts";
+import { errorResponse } from "../_shared/errors.ts";
 import { getUserClient, getUserId } from "../_shared/auth.ts";
 import { buildFullContext } from "../_shared/fullContext.ts";
 import { buildSystemPrompt } from "../_shared/buildSystemPrompt.ts";
@@ -103,7 +104,6 @@ Fais-moi un retour bref sur cette journée.`;
         () => {}
       );
     }
-    const message = err instanceof Error ? err.message : "Unknown error";
-    return new Response(JSON.stringify({ error: message }), { status: 500, headers: { ...corsHeaders, "content-type": "application/json" } });
+    return errorResponse("journal-feedback", err);
   }
 });
