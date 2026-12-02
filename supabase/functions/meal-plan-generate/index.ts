@@ -144,7 +144,11 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const baseCalories = Number(nutrition.caloriesCible) || 2200;
+    // The user's own target is respected (it is their profile), but a value
+    // outside a physiologically sane 1200-5000 kcal/day (typo such as "23" or
+    // "23000") falls back to the default instead of producing absurd portions.
+    const rawTarget = Number(nutrition.caloriesCible);
+    const baseCalories = rawTarget >= 1200 && rawTarget <= 5000 ? rawTarget : 2200;
     // Hard exclusions come from BOTH the diet and the "foods to avoid" field
     // (previously only the diet reached this prompt, so "sans lactose" was
     // ignored). They are also enforced in code after generation.
