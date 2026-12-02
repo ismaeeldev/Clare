@@ -34,12 +34,25 @@ Deno.serve(async (req: Request) => {
     // double-billed. Fail with a clear message instead of silently
     // allowing it — found in adversarial review, not a live incident.
     const { entitled } = await checkEntitlement(client, userId);
-    if (entitled) {
+    // Only a REAL Stripe subscription blocks a new checkout. The 7-day signup
+    // trial (and an expired trial / a stale "active" row) has no Stripe
+    // subscription, and those users must be able to pay: before this fix
+    // `entitled` alone blocked trial users ("Tu as déjà un abonnement
+    // actif.") and claim_checkout_lock (only claims 'canceled' rows) blocked
+    // expired-trial users ("Une session de paiement est déjà en cours."), so
+    // nobody could convert from trial to paid.
+    const { data: currentSub } = await client.from("subscriptions").select("status, stripe_subscription_id").eq("user_id", userId).maybeSingle();
+    if (entitled && currentSub?.stripe_subscription_id) {
       return new Response(JSON.stringify({ error: "Tu as déjà un abonnement actif." }), {
         status: 409,
         headers: { ...corsHeaders, "content-type": "application/json" },
       });
     }
+    // Trial / expired-trial / stale-active rows are never overwritten by the
+    // double-tap lock (it would flip a running trial to 'incomplete' and cut
+    // access if the user abandons the Stripe page). The webhook upsert on
+    // user_id replaces the row once Stripe confirms the payment.
+    const skipLock = !!currentSub && !currentSub.stripe_subscription_id && (currentSub.status === "trialing" || currentSub.status === "active");
 
     // Atomic claim against a double-tap / two-tabs race: checkEntitlement
     // above only catches an ALREADY-active subscription — two
@@ -48,7 +61,7 @@ Deno.serve(async (req: Request) => {
     // subscriptions is only written later by stripe-webhook. This RPC
     // (migration 0021) claims a short-lived 'incomplete' placeholder row;
     // only one concurrent caller can ever get claimed:true.
-    const { data: claimed, error: claimError } = await getServiceClient().rpc("claim_checkout_lock", { p_user_id: userId });
+    const { data: claimed, error: claimError } = skipLock ? { data: true, error: null } : await getServiceClient().rpc("claim_checkout_lock", { p_user_id: userId });
     if (claimError) {
       return new Response(JSON.stringify({ error: "Impossible de démarrer le paiement — réessaie." }), {
         status: 500,

@@ -72,6 +72,7 @@ export function JournalScreen({ userId }: JournalScreenProps) {
   const [saveError, setSaveError] = useState("");
   const [analyzing, setAnalyzing] = useState(false);
   const [dicteeActive, setDicteeActive] = useState<boolean | "sport">(false);
+  const [dicteeError, setDicteeError] = useState("");
   const recognitionRef = useRef<DictationController | null>(null);
 
   const applyEntry = (entry: JournalEntryRow | null) => {
@@ -170,6 +171,7 @@ export function JournalScreen({ userId }: JournalScreenProps) {
       recognitionRef.current = null;
       return;
     }
+    setDicteeError("");
     recognitionRef.current = demarrerDictee({
       texteInitial: form.texte,
       onTexte: (t) => set("texte", t),
@@ -177,7 +179,7 @@ export function JournalScreen({ userId }: JournalScreenProps) {
         setDicteeActive(actif);
         if (!actif) recognitionRef.current = null;
       },
-      onErreur: (m) => alert(m),
+      onErreur: (m) => setDicteeError(m),
     });
   };
 
@@ -187,6 +189,7 @@ export function JournalScreen({ userId }: JournalScreenProps) {
       recognitionRef.current = null;
       return;
     }
+    setDicteeError("");
     recognitionRef.current = demarrerDictee({
       texteInitial: form.performance,
       onTexte: (t) => set("performance", t),
@@ -194,7 +197,7 @@ export function JournalScreen({ userId }: JournalScreenProps) {
         setDicteeActive(actif ? "sport" : false);
         if (!actif) recognitionRef.current = null;
       },
-      onErreur: (m) => alert(m),
+      onErreur: (m) => setDicteeError(m),
     });
   };
 
@@ -416,6 +419,11 @@ export function JournalScreen({ userId }: JournalScreenProps) {
                   )}
                 </button>
               </div>
+              {dicteeError && (
+                <p role="alert" className="mb-3 rounded-xl bg-red-soft px-3.5 py-2 text-xs font-bold text-red-text">
+                  {dicteeError}
+                </p>
+              )}
               {dicteeActive === true && (
                 <div className="mb-3 flex items-center gap-2 rounded-xl bg-red-soft px-3.5 py-2">
                   <div className="h-2 w-2 shrink-0 animate-ping rounded-full bg-red-solid" />

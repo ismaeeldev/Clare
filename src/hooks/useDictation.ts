@@ -88,10 +88,16 @@ export function demarrerDictee({
   // "je suis pressé", "je suis pressé d'aller"...). Summing them stacked
   // prefixes; keeping only the latest gives the complete sentence.
   let base = texteInitial ? texteInitial.replace(/\s+$/, "") : "";
-  let provisoire = "";
   let arretDemande = false;
 
   r.onstart = () => onEtat?.(true);
+
+  // `base` = text acquired in PREVIOUS recognition sessions (committed on
+  // restart); the current session's text is always recomputed from ITS results
+  // and never accumulated across events. Accumulating per event stacked a
+  // sentence twice whenever the browser re-delivered an already-final result
+  // together with a new interim one ("je suis pressé je suis pressé").
+  let courant = base;
 
   r.onresult = (e) => {
     let definitif = "";
@@ -101,12 +107,9 @@ export function demarrerDictee({
       if (e.results[i].isFinal) definitif = t;
       else encours = t;
     }
-    if (definitif) {
-      base = joindre(base, definitif.trim());
-      encours = "";
-    }
-    provisoire = encours;
-    onTexte(joindre(base, provisoire));
+    const sessionText = joindre(definitif.trim(), encours.trim()).trim();
+    courant = joindre(base, sessionText);
+    onTexte(courant);
   };
 
   r.onerror = (e) => {
@@ -125,9 +128,9 @@ export function demarrerDictee({
       onEtat?.(false);
       return;
     }
-    // Sentence end: restart to continue dictation. `base` already holds
-    // everything acquired, nothing to carry over.
-    provisoire = "";
+    // Sentence end: commit what this session produced, then restart to
+    // continue dictation.
+    base = courant;
     try {
       r.start();
     } catch {

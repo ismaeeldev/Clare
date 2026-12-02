@@ -326,7 +326,8 @@ export function ChatScreen({ userId, initialMsg = "", onBack }: ChatScreenProps)
         }
       },
       onEtat: setDicteeActive,
-      onErreur: (m) => alert(m),
+      // inline message, not a blocking browser alert()
+      onErreur: (m) => setSendError(m),
     });
   };
 

@@ -319,3 +319,21 @@
     min-width: 32px;
   }
 }
+
+/* Never a horizontal page scroll (320 px phones, long words, wide flex rows). */
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+/* iOS Safari zooms the whole page when a field with a font-size under 16 px is
+   focused (chat box 15 px, journal / ideas / profile fields 14 px). 16 px on
+   touch devices stops the zoom-on-focus jump. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}

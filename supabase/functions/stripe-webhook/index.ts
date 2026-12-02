@@ -82,9 +82,17 @@ Deno.serve(async (req: Request) => {
   try {
     const signature = req.headers.get("Stripe-Signature");
     const webhookSecret = Deno.env.get("STRIPE_WEBHOOK_SECRET");
-    if (!signature || !webhookSecret) {
+    if (!webhookSecret) {
       return new Response(JSON.stringify({ error: "Webhook not configured — see docs/PAYMENT_SETUP.md" }), {
         status: 500,
+        headers: { ...corsHeaders, "content-type": "application/json" },
+      });
+    }
+    // A request without a signature is a client error (or someone probing the
+    // endpoint), not a server misconfiguration: 400, never 500.
+    if (!signature) {
+      return new Response(JSON.stringify({ error: "Missing Stripe-Signature header" }), {
+        status: 400,
         headers: { ...corsHeaders, "content-type": "application/json" },
       });
     }

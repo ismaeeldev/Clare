@@ -85,7 +85,7 @@ export function FinanceQuickAdd({ userId, onAdded }: { userId: string; onAdded?:
           onChange={(e) => setNote(e.target.value)}
           placeholder="Note (optionnel)"
           aria-label="Note"
-          className="flex-1 rounded-sm border border-border bg-bg px-2.5 py-2 text-body-sm text-text outline-none focus:border-navy"
+          className="min-w-0 flex-1 rounded-sm border border-border bg-bg px-2.5 py-2 text-body-sm text-text outline-none focus:border-navy"
         />
       </div>
       {error && (

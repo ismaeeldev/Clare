@@ -375,7 +375,7 @@ export function IdeesScreen({
               <>
                 {ideas.length > 0 && (
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex flex-1 gap-1.5 rounded-xl bg-slate-100/90 p-1">
+                    <div className="flex min-w-0 flex-1 gap-1 rounded-xl bg-slate-100/90 p-1">
                       {FILTRES.map(({ val, label, icon }) => {
                         const active = filtre === val;
                         const count = val === "toutes" ? ideas.length : val === "pro" ? countPro : countPerso;
@@ -383,7 +383,7 @@ export function IdeesScreen({
                           <button
                             key={val}
                             onClick={() => setFiltre(val)}
-                            className={`relative flex items-center justify-center gap-1.5 flex-1 cursor-pointer rounded-lg border-none px-3 py-1.5 font-ui text-xs font-bold transition-all duration-200 ${
+                            className={`relative flex min-w-0 items-center justify-center gap-1 px-1.5 flex-1 cursor-pointer rounded-lg border-none px-3 py-1.5 font-ui text-xs font-bold transition-all duration-200 ${
                               active ? "text-navy shadow-xs" : "text-meta hover:text-navy"
                             }`}
                           >
