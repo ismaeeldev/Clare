@@ -8,7 +8,9 @@
 export const LEGAL_CONFIG = {
   appName: "Claré",
   /** e.g. "Claré SAS" or the entrepreneur's name — shown as "Éditeur". */
-  publisherName: "",
+  // Taken from the business name already shown to customers on the Stripe checkout page ("Kaert groupe") and used for the
+  // product elsewhere in the project. OWNER: confirm the exact legal name/form (SAS, EI...) or correct it.
+  publisherName: "Kaërt Groupe",
   /** Postal address of the publisher. */
   publisherAddress: "",
   /** SIRET / registration number, if any. */
