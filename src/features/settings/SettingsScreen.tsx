@@ -25,6 +25,8 @@ import { Card } from "@/components/ui/Card";
 import { InlineError } from "@/components/ui/InlineError";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { IntegrationConnection } from "@/lib/integrationsRepo";
+import { exportAllData } from "@/lib/exportData";
+import { supabase } from "@/lib/supabase";
 
 export type DictationSupportStatus = "supported" | "unsupported" | "unknown";
 export type GoogleActionState = "idle" | "connecting" | "syncing" | "disconnecting";
@@ -179,6 +181,20 @@ function SettingsForm({
   onGoogleDisconnect?: () => void;
   onGoogleSync?: () => void;
 }) {
+  const [exportStatus, setExportStatus] = useState<"idle" | "exporting" | "done" | "error">("idle");
+  const handleExport = async () => {
+    if (exportStatus === "exporting") return;
+    setExportStatus("exporting");
+    try {
+      const { data } = await supabase.auth.getUser();
+      if (!data.user) throw new Error("no user");
+      const result = await exportAllData(data.user.id);
+      setExportStatus(Object.keys(result.errors).length > 0 ? "error" : "done");
+    } catch {
+      setExportStatus("error");
+    }
+  };
+
   const [signingOut, setSigningOut] = useState(false);
 
   const handleSignOut = async () => {
@@ -290,7 +306,11 @@ function SettingsForm({
             </Card>
 
             <Card
-              onClick={() => navigate("/historique")}
+              role="button"
+              tabIndex={0}
+              aria-label="Exporter mes données"
+              onClick={handleExport}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); void handleExport(); } }}
               className="group cursor-pointer rounded-2xl border border-border/80 bg-white p-4.5 shadow-[0_2px_8px_rgba(26,31,60,0.03)] transition-all duration-200 hover:border-navy/20 hover:shadow-[0_4px_14px_rgba(26,31,60,0.06)]"
             >
               <div className="flex items-center justify-between">
@@ -300,7 +320,9 @@ function SettingsForm({
                   </div>
                   <div>
                     <p className="text-xs font-bold text-navy">Exporter mes données</p>
-                    <p className="text-[11px] text-meta">Journal et finances (CSV/JSON)</p>
+                    <p className="text-[11px] text-meta" role="status">
+                      {exportStatus === "exporting" ? "Préparation du fichier..." : exportStatus === "done" ? "✓ Fichier téléchargé" : exportStatus === "error" ? "Export impossible — réessaie" : "Toutes tes données au format JSON"}
+                    </p>
                   </div>
                 </div>
                 <ChevronRight className="h-4 w-4 text-meta transition-transform group-hover:translate-x-0.5 group-hover:text-navy" />

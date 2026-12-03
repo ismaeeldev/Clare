@@ -185,7 +185,7 @@ export function JournalHistoryScreen({ userId, onBack }: { userId: string; onBac
               className="flex items-center gap-1.5 font-bold cursor-pointer"
             >
               <Download className={`h-4 w-4 ${exporting ? "animate-bounce text-gold" : "text-navy"}`} />
-              <span className="hidden sm:inline">{exporting ? "Génération CSV..." : "Exporter mes données"}</span>
+              <span className="hidden sm:inline">{exporting ? "Préparation..." : "Exporter mes données"}</span>
               <span className="sm:hidden">{exporting ? "..." : "Export"}</span>
             </Button>
           )}
