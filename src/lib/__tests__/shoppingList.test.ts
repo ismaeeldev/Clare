@@ -74,3 +74,50 @@ describe("quantities", () => {
     expect(groupByAisle(items).map((g) => g.aisle)).toEqual(["Viandes & poissons", "Épicerie", "Autres"]);
   });
 });
+
+describe("aisle coverage across diets (final audit: dried apricots, coconut flakes, sprouts fell into 'Autres')", () => {
+  const NAMES = [
+    "Abricots secs", "Flocons de coco", "Pousses d'épinards", "Pousses de soja", "Beurre de cacahuète", "Beurre d'amande", "Purée d'amande",
+    "Tofu ferme", "Tempeh", "Seitan", "Edamame", "Haricots noirs", "Haricots rouges", "Pois cassés", "Levure nutritionnelle", "Sauce tomate", "Concentré de tomate",
+    "Harissa", "Pesto", "Moutarde à l'ancienne", "Sauce soja sans gluten", "Chapelure", "Cacao en poudre", "Chocolat noir 70%", "Compote de pommes",
+    "Mozzarella", "Ricotta", "Skyr", "Kéfir", "Fromage de chèvre frais", "Merguez halal", "Saucisse de volaille", "Kefta d'agneau", "Truite", "Moules", "Calamars",
+    "Cardamome", "Clous de girofle", "Safran", "Za'atar", "Baharat", "Persil séché", "Poudre d'ail", "Cerfeuil", "Estragon",
+    "Kiwi", "Ananas", "Poires", "Pêches", "Melon", "Raisin", "Grenade", "Citron vert", "Figues", "Canneberges séchées", "Baies de goji",
+    "Asperges", "Artichauts", "Petits pois", "Endives", "Mâche", "Cresson", "Panais", "Chou kale", "Blettes", "Radis",
+    "Porc", "Œufs", "Huile d'olive", "Riz basmati", "Quinoa", "Lentilles corail", "Pois chiches", "Flocons d'avoine", "Pâtes complètes", "Semoule", "Pain pita",
+    "Poulet", "Dinde hachée", "Bœuf haché", "Saumon", "Thon", "Cabillaud", "Crevettes", "Courgette", "Aubergine", "Poivron rouge", "Oignon", "Ail", "Tomates cerises",
+    "Lait d'amande", "Lait de coco", "Yaourt grec", "Feta", "Beurre", "Crème fraîche", "Miel", "Sirop d'érable", "Amandes", "Noix", "Graines de chia", "Dattes",
+  ];
+  it("every typical ingredient lands in a real aisle (0 in 'Autres')", () => {
+    const items = buildShoppingList([meal(...NAMES.map((n): [string, number] => [n, 50]))]);
+    const autres = items.filter((i) => i.aisle === "Autres").map((i) => i.name);
+    expect(autres).toEqual([]);
+  });
+  it("nut butter is not filed as dairy butter, dried apricots are dried fruit not fresh", () => {
+    const items = buildShoppingList([meal(["Beurre de cacahuète", 30], ["Abricots secs", 80], ["Abricots", 200], ["Beurre", 20])]);
+    expect(items.find((i) => /oléagineux/.test(i.name))?.aisle).toBe("Épicerie");
+    expect(items.find((i) => i.name === "Fruits secs")?.aisle).toBe("Fruits secs & graines");
+    expect(items.find((i) => i.name === "Fruits frais")?.aisle).toBe("Fruits & légumes");
+    expect(items.find((i) => i.name === "Beurre")?.aisle).toBe("Produits laitiers & œufs");
+  });
+});
+
+describe("look-alike words never mis-file an ingredient", () => {
+  it.each([
+    ["Semoule", "Épicerie"],
+    ["Poireau", "Fruits & légumes"],
+    ["Pruneaux", "Fruits secs & graines"],
+    ["Poires", "Fruits & légumes"],
+    ["Abricots secs", "Fruits secs & graines"],
+    ["Pousses de bambou", "Fruits & légumes"],
+    ["Pois chiches", "Épicerie"],
+    ["Lentilles vertes", "Épicerie"],
+    ["Lait de coco", "Épicerie"],
+    ["Lait demi-écrémé", "Produits laitiers & œufs"],
+    ["Bœuf haché", "Viandes & poissons"],
+    ["Moules", "Viandes & poissons"],
+    ["Beurre de cacahuète", "Épicerie"],
+  ])("%s -> %s", (name, aisle) => {
+    expect(buildShoppingList([meal([name, 100])])[0].aisle).toBe(aisle);
+  });
+});

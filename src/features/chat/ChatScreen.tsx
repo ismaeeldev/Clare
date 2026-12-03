@@ -172,6 +172,7 @@ export function ChatScreen({ userId, initialMsg = "", onBack }: ChatScreenProps)
   const brainDumpTextRef = useRef<string[]>([]);
   const bottomRef = useRef<HTMLDivElement>(null);
   const initialScrolledRef = useRef(false);
+  const userScrolledRef = useRef(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const recognitionRef = useRef<DictationController | null>(null);
@@ -304,6 +305,13 @@ export function ChatScreen({ userId, initialMsg = "", onBack }: ChatScreenProps)
     if (!initialScrolledRef.current && messages.length > 0 && !loadingHistory) {
       initialScrolledRef.current = true;
       bottomRef.current?.scrollIntoView({ behavior: "auto" });
+      // Proposal cards, long messages and fonts keep changing the height for a moment after the first paint
+      // (a long history left the view 5,600 px above the latest message): re-pin a few times unless the user scrolls.
+      for (const ms of [250, 700, 1500, 3000]) {
+        setTimeout(() => {
+          if (!userScrolledRef.current) bottomRef.current?.scrollIntoView({ behavior: "auto" });
+        }, ms);
+      }
       return;
     }
     if (isNearBottom || last?.role === "user") {
@@ -582,7 +590,12 @@ export function ChatScreen({ userId, initialMsg = "", onBack }: ChatScreenProps)
       </div>
 
       {/* 2. Messages List */}
-      <div ref={scrollContainerRef} className="mx-auto flex w-full max-w-[900px] flex-1 flex-col gap-4 overflow-y-auto p-4 sm:p-6">
+      <div
+        ref={scrollContainerRef}
+        onWheel={() => { userScrolledRef.current = true; }}
+        onTouchMove={() => { userScrolledRef.current = true; }}
+        className="mx-auto flex w-full max-w-[900px] flex-1 flex-col gap-4 overflow-y-auto p-4 sm:p-6"
+      >
         {messages.map((m) => (
           <div key={m.id} className={`flex items-end gap-2.5 ${m.role === "user" ? "justify-end" : "justify-start"}`}>
             {m.role === "assistant" && (

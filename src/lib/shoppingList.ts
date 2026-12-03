@@ -107,8 +107,10 @@ const PRODUCTS: Product[] = [
   { re: /fromage rape|emmental|gruyere|parmesan/, name: "Fromage râpé", aisle: DAIRY },
   { re: /feta/, name: "Feta", aisle: DAIRY },
   { re: /chevre/, name: "Fromage de chèvre", aisle: DAIRY },
-  { re: /fromage/, name: "Fromage", aisle: DAIRY },
+  { re: /fromage|mozzarella|ricotta|mascarpone|burrata|halloumi|cheddar|comte|gruyere|reblochon|camembert|brie/, name: "Fromage", aisle: DAIRY },
+  { re: /skyr|kefir|lait ribot|petit suisse/, name: "Skyr / kéfir", aisle: DAIRY },
   { re: /yaourt|yogourt/, name: "Yaourt", aisle: DAIRY },
+  { re: /beurre de (cacahuete|amande|cajou|noix|sesame|noisette)|puree d amande|puree de cacahuete|pate a tartiner/, name: "Purée / beurre d'oléagineux", aisle: PANTRY },
   { re: /^beurre/, name: "Beurre", aisle: DAIRY },
   { re: /(^| )creme/, name: "Crème", aisle: DAIRY, unit: "ml" },
   { re: /^lait/, name: "Lait", aisle: DAIRY, unit: "ml" },
@@ -119,7 +121,11 @@ const PRODUCTS: Product[] = [
   { re: /agneau|mouton/, name: "Agneau", aisle: MEAT },
   { re: /viande/, name: "Viande hachée", aisle: MEAT },
   { re: /saumon/, name: "Saumon", aisle: MEAT },
-  { re: /cabillaud|colin|merlu|dorade|poisson/, name: "Poisson blanc", aisle: MEAT },
+  { re: /cabillaud|\bcolin\b|merlu|dorade|poisson|truite|\blieu\b|\bbar\b|\bsoles?\b|julienne|\blotte\b|\braie\b/, name: "Poisson blanc", aisle: MEAT },
+  { re: /\bmoules?\b|calamar|calmar|poulpe|huitre|coquille|seiche|langoustine|homard|crabe/, name: "Fruits de mer", aisle: MEAT },
+  { re: /\bporcs?\b|jambon|lardon|bacon|saucisson|chorizo|salami|pancetta|charcuterie/, name: "Porc / charcuterie", aisle: MEAT },
+  { re: /merguez|saucisse|kefta|boulette|chipolata|\bfoie\b|rognon/, name: "Viande transformée / abats", aisle: MEAT },
+  { re: /tofu|tempeh|seitan|steak vegetal|proteine de soja/, name: "Tofu / tempeh / seitan", aisle: MEAT },
   { re: /thon/, name: "Thon en conserve", aisle: PANTRY },
   { re: /sardine|maquereau/, name: "Sardines", aisle: PANTRY },
   { re: /crevette|gambas/, name: "Crevettes", aisle: MEAT },
@@ -145,6 +151,11 @@ const PRODUCTS: Product[] = [
   { re: /haricot blanc|haricot rouge|flageolet/, name: "Haricots blancs", aisle: PANTRY },
   { re: /^mais? |^mais?$|mais en conserve|mai en conserve/, name: "Maïs en conserve", aisle: PANTRY },
   { re: /tomate.*(concasse|pele|conserve|boite)|(concasse|pele).*tomate|coulis/, name: "Tomates concassées", aisle: PANTRY },
+  { re: /sauce tomate|passata|concentre de tomate|coulis/, name: "Sauce tomate / concentré", aisle: PANTRY },
+  { re: /haricot noir|haricot rouge|pois casse|feve|haricot mungo/, name: "Légumineuses sèches", aisle: PANTRY },
+  { re: /chapelure|fecule|maizena|amidon|bicarbonate|cacao|chocolat|compote|creme de marron|biscuit|cracker|galette de riz|galette de mais|tapioca|\bagar\b/, name: "Épicerie sucrée / divers", aisle: PANTRY },
+  { re: /eau de coco|jus (de|d) (pomme|raisin|orange)/, name: "Boissons", aisle: PANTRY },
+  { re: /sauce|harissa|pesto|ketchup|mayonnaise|tapenade|\bmiso\b|nuoc|worcester/, name: "Sauces & condiments", aisle: SPICE },
   { re: /olive/, name: "Olives", aisle: PANTRY },
   // --- spices & condiments ---
   { re: /^sel( |$)|sel fin|fleur de sel/, name: "Sel", aisle: SPICE },
@@ -157,13 +168,15 @@ const PRODUCTS: Product[] = [
   { re: /curry|tandoori|masala/, name: "Curry / masala", aisle: SPICE },
   { re: /gingembre.*(poudre|moulu)|(poudre|moulu).*gingembre/, name: "Gingembre en poudre", aisle: SPICE },
   { re: /coriandre.*(moulu|poudre|graine)/, name: "Coriandre moulue", aisle: SPICE },
-  { re: /herbe de provence|origan|thym|romarin|laurier|aneth sec|sumac|muscade|piment|epice/, name: "Herbes & épices", aisle: SPICE },
+  { re: /herbe de provence|origan|\bthym\b|romarin|laurier|aneth sec|sumac|muscade|piment|epice|cardamome|girofle|safran|fenugrec|badiane|\banis\b|zaatar|za atar|baharat|persil sec|basilic sec|cerfeuil|estragon|sauge|poudre d ail|poudre d oignon|ail en poudre|oignon en poudre|ail granule|levure nutritionnelle/, name: "Herbes & épices", aisle: SPICE },
   // --- nuts & seeds ---
   { re: /amande/, name: "Amandes", aisle: NUTS },
   { re: /noix de cajou|cajou/, name: "Noix de cajou", aisle: NUTS },
   { re: /^noix|noisette|pistache/, name: "Noix", aisle: NUTS },
-  { re: /datte/, name: "Dattes", aisle: NUTS },
+  { re: /datte|figue/, name: "Dattes", aisle: NUTS },
   { re: /pruneau/, name: "Pruneaux", aisle: NUTS },
+  { re: /abricot sec|canneberge|cranberr|goji|figue seche|mangue sechee|fruit sec|banane sechee|baie sechee/, name: "Fruits secs", aisle: NUTS },
+  { re: /flocon de coco|coco rape|copeaux de coco/, name: "Noix de coco râpée", aisle: NUTS },
   { re: /raisin sec|raisin/, name: "Raisins secs", aisle: NUTS },
   { re: /graine|chia|sesame/, name: "Graines", aisle: NUTS },
   // --- fruit & veg ---
@@ -187,6 +200,7 @@ const PRODUCTS: Product[] = [
   { re: /epinard/, name: "Épinards", aisle: FV },
   { re: /laitue|salade|roquette|mesclun/, name: "Salade", aisle: FV },
   { re: /champignon/, name: "Champignons", aisle: FV },
+  { re: /pousse|cresson|\bmache\b|endive|asperge|artichaut|petit poi|blette|panai|topinambour|edamame|chou kale|\bkale\b|chou rave|rutabaga|celeri rave/, name: "Légumes verts & primeurs", aisle: FV },
   { re: /navet|poireau|celeri|radis|betterave|fenouil/, name: "Légumes racines & poireau", aisle: FV },
   { re: /persil|coriandre|menthe|ciboulette|basilic|aneth/, name: "Herbes fraîches", aisle: FV },
   { re: /gingembre/, name: "Gingembre frais", aisle: FV },
@@ -195,6 +209,8 @@ const PRODUCTS: Product[] = [
   { re: /orange|clementine|mandarine/, name: "Oranges", aisle: FV, unit: "piece", each: 150, plural: "oranges" },
   { re: /pomme/, name: "Pommes", aisle: FV, unit: "piece", each: 150, plural: "pommes" },
   { re: /mangue/, name: "Mangue", aisle: FV },
+  { re: /melon|pasteque|kiwi|anana|\bpoires?\b|\bpeches?\b|nectarine|\bprunes?\b|abricot|raisin frais|grenade|papaye|fruit de la passion|figue fraiche/, name: "Fruits frais", aisle: FV },
+  { re: /citron vert|\blimes?\b/, name: "Citron vert", aisle: FV },
   { re: /fraise|framboise|myrtille|fruit rouge|cerise/, name: "Fruits rouges", aisle: FV },
 ];
 
@@ -220,11 +236,26 @@ interface Resolved {
   product: Product | null;
 }
 
+// Same normalisation WITHOUT the plural stemming: "ananas" -> "anana", "radis" -> "radi", "panais" -> "panai", "pois" -> "poi"
+// break rules written with the natural spelling, so every rule is tested against both forms.
+function normalizeLoose(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/œ/g, "oe")
+    .replace(/æ/g, "ae")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function resolveProduct(rawName: string): Resolved | null {
   const norm = normalizeKey(rawName);
   if (!norm) return null;
+  const loose = normalizeLoose(rawName);
   for (const p of PRODUCTS) {
-    if (!p.re.test(norm)) continue;
+    if (!p.re.test(norm) && !p.re.test(loose)) continue;
     if (p.name === "Eau") return null; // water is never on a shopping list
     if (p.aisle === FROZEN && p.name === "") {
       // Frozen item of any kind: keep its own (cleaned) name, file under Surgelés.
