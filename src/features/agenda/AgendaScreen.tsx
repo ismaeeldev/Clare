@@ -551,7 +551,7 @@ export function AgendaScreen({ userId }: AgendaScreenProps) {
               </div>
               {groups.overdue.length > 0 && (
                 <button onClick={() => setArchiveAsk(true)} className="cursor-pointer self-start rounded-[8px] border border-border bg-white px-3 py-1.5 text-[11px] font-bold text-text-mid hover:bg-bg-dark">
-                  Archiver les {groups.overdue.length} tâche{groups.overdue.length > 1 ? "s" : ""} en retard
+                  {groups.overdue.length > 1 ? `Archiver les ${groups.overdue.length} tâches en retard` : "Archiver la tâche en retard"}
                 </button>
               )}
               {shownTasks.length === 0 ? (
