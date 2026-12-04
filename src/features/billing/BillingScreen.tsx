@@ -168,7 +168,7 @@ export function BillingScreen({
                   <div>
                     <div className="flex items-center gap-2">
                       <h2 className="text-lg font-extrabold text-navy">
-                        {isEntitled ? "Plan Claré Membre" : "Formule Standard"}
+                        {isEntitled ? "Abonnement Claré" : "Formule Standard"}
                       </h2>
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${

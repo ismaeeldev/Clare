@@ -145,8 +145,13 @@ export function StatsScreen({ profile, journal, finances, weekFinances, focusLog
   });
 
   const projetsMap: Record<string, number> = {};
-  last7.forEach((j) => {
-    if (j.projet) projetsMap[j.projet] = (projetsMap[j.projet] || 0) + 1;
+  // Same calendar window + same sources (journal AND focus) as the coherence score,
+  // so "N projets actifs" can never disagree with "Aucun projet suivi".
+  journal.forEach((j) => {
+    if (j.projet && j.date >= sevenDaysAgoKey) projetsMap[j.projet] = (projetsMap[j.projet] || 0) + 1;
+  });
+  focusRecents.forEach((f) => {
+    if (f.projet) projetsMap[f.projet] = (projetsMap[f.projet] || 0) + 1;
   });
   const projets = Object.entries(projetsMap).sort((a, b) => b[1] - a[1]);
 

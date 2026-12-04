@@ -24,6 +24,7 @@ import { LegalLinks } from "@/features/legal/LegalLinks";
 import { Card } from "@/components/ui/Card";
 import { InlineError } from "@/components/ui/InlineError";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { StravaCard } from "./StravaCard";
 import type { IntegrationConnection } from "@/lib/integrationsRepo";
 import { exportAllData } from "@/lib/exportData";
 import { supabase } from "@/lib/supabase";
@@ -605,7 +606,7 @@ function SettingsForm({
                   )}
                 </div>
 
-                {/* Strava / Apple Health / Garmin are not built yet: deliberately not shown (no "Bientôt" teasers in a paid product). */}
+                <StravaCard />
               </div>
             </Card>
 

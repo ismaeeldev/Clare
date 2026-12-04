@@ -1,5 +1,5 @@
 import { BackButton } from "@/components/ui/BackButton";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertBox } from "@/components/ui/AlertBox";
 import { Button } from "@/components/ui/Button";
@@ -11,6 +11,8 @@ import { sanitizeBrief } from "@/lib/plainText";
 import { buildShoppingList } from "@/lib/shoppingList";
 import { calculerCoherence } from "@/lib/calculerCoherence";
 import { todayKey, getWeekStart, dateKey, briefWeekOffset } from "@/lib/dateUtils";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Toast } from "@/components/ui/Toast";
 import { acceptWeeklyPlan, syncPlanTasks } from "@/lib/weeklyPlanRepo";
 
 /**
@@ -79,6 +81,10 @@ export function PrepDimancheScreen({ userId, profile, journal, agenda, finances,
   const [brief, setBrief] = useState<PrepDimancheBrief | null>(null);
   const [loading, setLoading] = useState(false);
   const [accepting, setAccepting] = useState(false);
+  const [toast, setToast] = useState("");
+  const [regenAsk, setRegenAsk] = useState(false);
+  const [replaceAsk, setReplaceAsk] = useState(false);
+  const acceptedBannerRef = useRef<HTMLDivElement>(null);
   const [accepted, setAccepted] = useState(false);
   const [acceptError, setAcceptError] = useState("");
   const [acceptedInfo, setAcceptedInfo] = useState<{ version: number; createdAt: string } | null>(null);
@@ -213,6 +219,8 @@ export function PrepDimancheScreen({ userId, profile, journal, agenda, finances,
       const row = await acceptWeeklyPlan(userId, weekStartKey, summary, { jours: jours ?? [] }, "claude-sonnet-4-6");
       setAccepted(true);
       setAcceptedInfo({ version: row.version, createdAt: row.created_at });
+      setToast(`Plan accepté ✓ (version ${row.version})`);
+      setTimeout(() => acceptedBannerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 80);
       // Link the plan to the rest of the app: the day's big/medium tasks
       // become real tasks (Agenda list + Mode focus). Non-fatal: the plan
       // itself is already saved.
@@ -347,7 +355,7 @@ export function PrepDimancheScreen({ userId, profile, journal, agenda, finances,
               />
             </Card>
 
-            <Button variant="accent" size="lg" onClick={genBrief} disabled={loading} className="w-full">
+            <Button variant="accent" size="lg" onClick={() => (acceptedPlan || accepted ? setRegenAsk(true) : genBrief())} disabled={loading} className="w-full">
               Générer mon brief de semaine →
             </Button>
           </>
@@ -377,7 +385,7 @@ export function PrepDimancheScreen({ userId, profile, journal, agenda, finances,
                 {brief.resume}
               </p>
             </Card>
-            <Button variant="primary" size="lg" onClick={genBrief} disabled={loading} className="w-full">
+            <Button variant="primary" size="lg" onClick={() => (acceptedPlan || accepted ? setRegenAsk(true) : genBrief())} disabled={loading} className="w-full">
               {loading ? "Nouvelle tentative..." : "Réessayer →"}
             </Button>
             <Button variant="secondary" onClick={() => setStep(1)} className="w-full">
@@ -582,6 +590,7 @@ export function PrepDimancheScreen({ userId, profile, journal, agenda, finances,
 
             {accepted ? (
               <Card className="bg-green-soft" style={{ borderColor: "color-mix(in srgb, var(--color-green) 25%, transparent)" }}>
+                <div ref={acceptedBannerRef} role="status" />
                 <p className="m-0 text-[13px] font-bold text-green-text">
                   ✅ Plan accepté{acceptedInfo ? ` (version ${acceptedInfo.version})` : ""} — c'est ton plan officiel pour cette semaine.
                 </p>
@@ -595,7 +604,7 @@ export function PrepDimancheScreen({ userId, profile, journal, agenda, finances,
             ) : (
               <>
                 {acceptError && <p className="m-0 text-[12px] text-red-text">{acceptError}</p>}
-                <Button variant="accent" size="lg" onClick={acceptPlan} disabled={accepting} className="w-full">
+                <Button variant="accent" size="lg" onClick={() => (acceptedPlan ? setReplaceAsk(true) : acceptPlan())} disabled={accepting} className="w-full">
                   {accepting ? "Enregistrement..." : "✅ Accepter ce plan →"}
                 </Button>
               </>
@@ -607,6 +616,29 @@ export function PrepDimancheScreen({ userId, profile, journal, agenda, finances,
           </>
         )}
       </div>
+      <ConfirmDialog
+        open={regenAsk}
+        title="Générer un nouveau brief ?"
+        message="Ton plan accepté reste ton plan officiel tant que tu n'acceptes pas le nouveau brief."
+        confirmLabel="Générer"
+        onConfirm={() => {
+          setRegenAsk(false);
+          genBrief();
+        }}
+        onCancel={() => setRegenAsk(false)}
+      />
+      <ConfirmDialog
+        open={replaceAsk}
+        title="Remplacer ton plan accepté ?"
+        message="Ce brief deviendra la nouvelle version officielle de la semaine ; l'ancienne version sera conservée dans l'historique."
+        confirmLabel="Accepter"
+        onConfirm={() => {
+          setReplaceAsk(false);
+          acceptPlan();
+        }}
+        onCancel={() => setReplaceAsk(false)}
+      />
+      <Toast message={toast} onClose={() => setToast("")} />
     </div>
   );
 }

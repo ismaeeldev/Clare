@@ -79,7 +79,7 @@ export function SignInScreen() {
   return (
     <AuthLayout
       title="Bienvenue"
-      subtitle="Connecte-toi à ton espace Claré."
+      subtitle="Connecte-toi à Claré."
       badgeText="Ton assistant perso"
     >
       <form onSubmit={handleSubmit} className="space-y-4.5">

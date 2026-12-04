@@ -12,7 +12,7 @@
 // calendar_items; it never calls Google's write endpoints and never
 // touches a user's real Google Calendar.
 import { corsHeaders } from "../_shared/cors.ts";
-import { getUserClient, getUserId } from "../_shared/auth.ts";
+import { getUserId } from "../_shared/auth.ts";
 import { getServiceClient } from "../_shared/serviceClient.ts";
 
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -61,10 +61,12 @@ Deno.serve(async (req: Request) => {
       return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: { ...corsHeaders, "content-type": "application/json" } });
     }
 
-    const userClient = getUserClient(req)!;
-    const { data: connection } = await userClient
+    // Tokens are not readable by the browser role (migration 0025): read them with the service client, scoped to this user.
+    const serviceClient = getServiceClient();
+    const { data: connection } = await serviceClient
       .from("integration_connections")
       .select("access_token, refresh_token, expires_at, status")
+      .eq("user_id", userId)
       .eq("provider", "google_calendar")
       .maybeSingle();
 
@@ -74,8 +76,6 @@ Deno.serve(async (req: Request) => {
         headers: { ...corsHeaders, "content-type": "application/json" },
       });
     }
-
-    const serviceClient = getServiceClient();
 
     let accessToken = connection.access_token as string | null;
     const expiresAt = connection.expires_at ? new Date(connection.expires_at as string).getTime() : 0;

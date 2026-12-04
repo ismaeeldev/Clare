@@ -10,6 +10,9 @@ export function LegalLinks({ className = "" }: { className?: string }) {
       <Link to="/privacy" className="inline-flex min-h-8 items-center font-semibold underline-offset-4 hover:text-navy hover:underline">
         Politique de confidentialité
       </Link>
+      <Link to="/mentions-legales" className="inline-flex min-h-8 items-center font-semibold underline-offset-4 hover:text-navy hover:underline">
+        Mentions légales
+      </Link>
     </nav>
   );
 }

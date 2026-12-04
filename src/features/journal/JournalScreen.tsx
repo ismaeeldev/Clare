@@ -81,7 +81,7 @@ export function JournalScreen({ userId }: JournalScreenProps) {
       texte: entry.text_content || "",
       depenses: entry.expenses !== null ? String(entry.expenses) : "",
       revenus: entry.revenue !== null ? String(entry.revenue) : "",
-      sport: (entry.workout_status as JournalForm["sport"]) || "non",
+      sport: entry.workout_status === "done" ? "oui" : entry.workout_status === "light" ? "léger" : "non",
       energie: entry.energy || 3,
       humeur: entry.mood || 3,
       repas: entry.meals_note || "",

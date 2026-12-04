@@ -201,7 +201,7 @@ export function LiveWorkoutScreen({ userId, lastWorkout, onExit }: LiveWorkoutSc
               </div>
             ) : (
               <div className="rounded-2xl border border-white/10 bg-white/[0.05] p-5 text-center">
-                <p className="text-sm text-white/70">Première séance enregistrée ici — bon départ 💪</p>
+                <p className="text-sm text-white/70">Aucune séance détaillée enregistrée pour le moment — lance la première 💪</p>
               </div>
             )}
             <Button variant="accent" size="lg" onClick={startWorkout} className="w-full py-4 text-base font-extrabold shadow-gold-glow cursor-pointer">

@@ -84,7 +84,16 @@ export function calculerCoherence(
   focusLog.forEach((f) => {
     if (f.projet && f.date >= trenteJoursAgoKey) projetsActifs30j.add(f.projet);
   });
-  const projetsTouches7j = new Set(last7.filter((j) => j.projet).map((j) => j.projet as string));
+  const septJoursAgo = new Date();
+  septJoursAgo.setDate(septJoursAgo.getDate() - 7);
+  const septJoursAgoKey = dateKey(septJoursAgo);
+  const projetsTouches7j = new Set<string>();
+  journal.forEach((j) => {
+    if (j.projet && j.date >= septJoursAgoKey) projetsTouches7j.add(j.projet);
+  });
+  focusLog.forEach((f) => {
+    if (f.projet && f.date >= septJoursAgoKey) projetsTouches7j.add(f.projet);
+  });
   const scoreProjets =
     projetsActifs30j.size > 0
       ? Math.round((projetsTouches7j.size / projetsActifs30j.size) * 100)

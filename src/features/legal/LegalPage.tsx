@@ -9,7 +9,7 @@ import { LEGAL_DOCS, type LegalDoc } from "./legalContent";
  */
 export function LegalPage({ slug }: { slug: LegalDoc["slug"] }) {
   const doc = LEGAL_DOCS[slug];
-  const other = slug === "cgu" ? LEGAL_DOCS.privacy : LEGAL_DOCS.cgu;
+  const others = (Object.values(LEGAL_DOCS) as LegalDoc[]).filter((d) => d.slug !== slug);
   const navigate = useNavigate();
   return (
     <div className="min-h-dvh bg-bg px-4 py-8 font-ui sm:px-6">
@@ -47,9 +47,14 @@ export function LegalPage({ slug }: { slug: LegalDoc["slug"] }) {
         ))}
         <p className="mt-8 border-t border-border/70 pt-4 text-body-sm text-text-mid">
           Voir aussi :{" "}
-          <Link to={`/${other.slug}`} className="font-bold text-navy underline-offset-4 hover:underline">
-            {other.title}
-          </Link>
+          {others.map((o, i) => (
+            <span key={o.slug}>
+              {i > 0 ? " · " : ""}
+              <Link to={`/${o.slug}`} className="font-bold text-navy underline-offset-4 hover:underline">
+                {o.title}
+              </Link>
+            </span>
+          ))}
         </p>
       </main>
     </div>

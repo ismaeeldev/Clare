@@ -66,3 +66,17 @@ export async function disconnectGoogleCalendar(): Promise<void> {
 export async function syncGoogleCalendar(): Promise<{ imported: number; skipped: number; total: number }> {
   return callEdgeFunction<{ imported: number; skipped: number; total: number }>("google-calendar-sync", {}, 45000);
 }
+
+/** Strava: same pattern as Google — the client only requests a redirect URL; the callback (server) marks it connected. */
+export async function startStravaConnect(): Promise<void> {
+  const { url } = await callEdgeFunction<{ url: string }>("strava-oauth-start", {}, 15000);
+  window.location.href = url;
+}
+
+export async function syncStrava(): Promise<{ imported: number; days: number; upToDate?: boolean }> {
+  return callEdgeFunction<{ imported: number; days: number; upToDate?: boolean }>("strava-sync", {}, 45000);
+}
+
+export async function disconnectStrava(): Promise<void> {
+  await callEdgeFunction("strava-disconnect", {}, 20000);
+}

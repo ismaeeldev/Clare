@@ -89,6 +89,7 @@ export const router = createBrowserRouter([
   // Public legal pages (no GuestRoute / ProtectedRoute): reachable logged-out from the sign-up form and logged-in from Réglages.
   { path: "/cgu", element: <Lazy><LegalPage slug="cgu" /></Lazy> },
   { path: "/privacy", element: <Lazy><LegalPage slug="privacy" /></Lazy> },
+  { path: "/mentions-legales", element: <Lazy><LegalPage slug="mentions-legales" /></Lazy> },
   { path: "/forgot-password", element: <GuestRoute><ForgotPasswordScreen /></GuestRoute> },
   // Not wrapped in GuestRoute — Supabase's recovery link signs the user in
   // before they reach this screen, so gating on "already has a session"

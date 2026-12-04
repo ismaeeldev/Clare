@@ -311,7 +311,7 @@
 /* Touch targets (client test E5): on touch devices every button is at least
    36 x 32 px (Idées / Agenda / Réglages had 20-28 px buttons incl. delete
    crosses). Mouse users keep the compact desktop sizes. */
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 1023px) {
   button,
   [role="button"],
   select {
@@ -330,7 +330,7 @@ body {
 /* iOS Safari zooms the whole page when a field with a font-size under 16 px is
    focused (chat box 15 px, journal / ideas / profile fields 14 px). 16 px on
    touch devices stops the zoom-on-focus jump. */
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 1023px) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
   textarea,
   select {

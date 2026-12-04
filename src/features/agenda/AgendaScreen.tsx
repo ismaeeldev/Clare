@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { RefreshCw, CalendarDays, ListChecks, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { InlineError } from "@/components/ui/InlineError";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -15,6 +16,7 @@ import {
   createTask,
   deleteCalendarItem,
   deleteTask,
+  dropTasks,
   fetchOpenTasks,
   fetchWeekCalendarItems,
   toggleTaskDone,
@@ -23,6 +25,7 @@ import {
 } from "@/lib/agendaRepo";
 import { ApiTimeoutError } from "@/lib/apiClient";
 import { formatWeekRangeFr, getWeekEnd, getWeekStart } from "@/lib/dateUtils";
+import { groupTasksByWeek } from "@/lib/tasksByWeek";
 import { findOverlappingIds } from "@/lib/agendaConflicts";
 import { callEdgeFunction } from "@/lib/edgeFunctions";
 import type { AgendaScreenProps } from "./types";
@@ -65,6 +68,11 @@ function AgendaWeekSkeleton() {
  * read-only commentary text on tap comes from the agenda-conflict Edge
  * Function — Claré never auto-resolves a conflict, only suggests.
  */
+function formatTaskDate(d: string): string {
+  const [y, m, day] = d.slice(0, 10).split("-").map(Number);
+  return new Date(y, m - 1, day).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "short" });
+}
+
 export function AgendaScreen({ userId }: AgendaScreenProps) {
   const [weekOffset, setWeekOffset] = useState(0);
   const [calendarItems, setCalendarItems] = useState<CalendarItem[]>([]);
@@ -79,6 +87,7 @@ export function AgendaScreen({ userId }: AgendaScreenProps) {
   const [timeInput, setTimeInput] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [archiveAsk, setArchiveAsk] = useState(false);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const isOnline = useOnlineStatus();
   const { entitled: aiEntitled } = useEntitlement();
@@ -222,10 +231,26 @@ export function AgendaScreen({ userId }: AgendaScreenProps) {
     }
   };
 
-  const isEmpty = !loading && calendarItems.length === 0 && tasks.length === 0;
+  // Only the viewed week's tasks (+ overdue and undated ones on the current week) — not all 59 tasks of every week.
+  const groups = groupTasksByWeek(tasks, weekStart, weekOffset === 0);
+  const overdueIds = new Set(groups.overdue.map((t) => t.id));
+  const shownTasks = [...groups.overdue, ...groups.week, ...groups.undated];
+  const isEmpty = !loading && calendarItems.length === 0 && shownTasks.length === 0;
   const overlappingIds = findOverlappingIds(calendarItems);
-  const doneTaskCount = tasks.filter((t) => t.status === "done").length;
-  const openTaskCount = tasks.filter((t) => t.status === "open").length;
+  const doneTaskCount = shownTasks.filter((t) => t.status === "done").length;
+  const openTaskCount = shownTasks.filter((t) => t.status === "open").length;
+
+  const handleArchiveOverdue = async () => {
+    const ids = groups.overdue.map((t) => t.id);
+    if (ids.length === 0) return;
+    setArchiveAsk(false);
+    try {
+      await dropTasks(ids);
+      setTasks((prev) => prev.filter((t) => !ids.includes(t.id)));
+    } catch {
+      setSaveError("L'archivage a échoué. Réessaie.");
+    }
+  };
 
   const handleToggleConflict = async (item: CalendarItem) => {
     if (openConflictId === item.id) {
@@ -422,7 +447,7 @@ export function AgendaScreen({ userId }: AgendaScreenProps) {
         {loadError && <InlineError message={loadError} onRetry={load} />}
       </div>
 
-      {loading && calendarItems.length === 0 && tasks.length === 0 ? (
+      {loading && calendarItems.length === 0 && shownTasks.length === 0 ? (
         <AgendaWeekSkeleton />
       ) : isEmpty ? (
         <EmptyState icon="📅" title="Aucun rendez-vous cette semaine" description="Ajoute un événement ou demande à Claré." ctaLabel="Ajouter un événement" onCtaClick={() => setShowAdd(true)} />
@@ -521,16 +546,21 @@ export function AgendaScreen({ userId }: AgendaScreenProps) {
             <div className="flex flex-col gap-3 lg:col-span-5 lg:sticky lg:top-[11.5rem]">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-bold uppercase text-meta" style={{ letterSpacing: "0.07em" }}>
-                  ✓ Tâches ({tasks.length})
+                  ✓ Tâches ({shownTasks.length})
                 </h3>
               </div>
-              {tasks.length === 0 ? (
+              {groups.overdue.length > 0 && (
+                <button onClick={() => setArchiveAsk(true)} className="cursor-pointer self-start rounded-[8px] border border-border bg-white px-3 py-1.5 text-[11px] font-bold text-text-mid hover:bg-bg-dark">
+                  Archiver les {groups.overdue.length} tâche{groups.overdue.length > 1 ? "s" : ""} en retard
+                </button>
+              )}
+              {shownTasks.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-border/80 bg-slate-50/50 p-6 text-center">
                   <p className="text-xs font-semibold text-meta">Aucune tâche ouverte</p>
                 </div>
               ) : (
                 <AnimatePresence initial={false}>
-                  {tasks.map((task) => (
+                  {shownTasks.map((task) => (
                     <motion.div
                       key={task.id}
                       layout
@@ -552,7 +582,12 @@ export function AgendaScreen({ userId }: AgendaScreenProps) {
                       </button>
                       <div className="min-w-0 flex-1">
                         <p className={`m-0 text-[13px] font-semibold ${task.status === "done" ? "text-meta line-through" : "text-text"}`}>{task.title}</p>
-                        {task.due_date && <p className="mt-0.5 text-[11px] text-meta">{task.due_date}</p>}
+                        {task.due_date && (
+                          <p className={`mt-0.5 text-[11px] ${overdueIds.has(task.id) ? "font-semibold text-red-solid" : "text-meta"}`}>
+                            {overdueIds.has(task.id) ? "En retard · " : ""}
+                            {formatTaskDate(task.due_date)}
+                          </p>
+                        )}
                       </div>
                       {pendingDeleteId === task.id ? (
                         <div className="flex shrink-0 gap-1">
@@ -576,6 +611,14 @@ export function AgendaScreen({ userId }: AgendaScreenProps) {
           </div>
         </div>
       )}
+      <ConfirmDialog
+        open={archiveAsk}
+        title="Archiver les tâches en retard ?"
+        message={`${groups.overdue.length} tâche${groups.overdue.length > 1 ? "s" : ""} non terminée${groups.overdue.length > 1 ? "s" : ""} des semaines passées ${groups.overdue.length > 1 ? "seront retirées" : "sera retirée"} de ta liste.`}
+        confirmLabel="Archiver"
+        onConfirm={handleArchiveOverdue}
+        onCancel={() => setArchiveAsk(false)}
+      />
     </div>
   );
 }

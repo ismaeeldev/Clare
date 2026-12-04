@@ -525,7 +525,7 @@ export function ProfilSetupScreen({ onDone }: { onDone: (profile: ProfilForm & {
               {saving ? (
                 "Enregistrement..."
               ) : step === TOTAL_STEPS - 1 ? (
-                "🚀 Lancer mon espace Claré"
+                "🚀 Commencer avec Claré"
               ) : (
                 "Continuer →"
               )}

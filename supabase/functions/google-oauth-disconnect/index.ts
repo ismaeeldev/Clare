@@ -6,7 +6,7 @@
 // client has no insert/update policy on this table (migration 0019), only
 // server-side code can change a connection's status.
 import { corsHeaders } from "../_shared/cors.ts";
-import { getUserClient, getUserId } from "../_shared/auth.ts";
+import { getUserId } from "../_shared/auth.ts";
 import { getServiceClient } from "../_shared/serviceClient.ts";
 
 const GOOGLE_REVOKE_URL = "https://oauth2.googleapis.com/revoke";
@@ -24,10 +24,10 @@ Deno.serve(async (req: Request) => {
     // Read-only per-user client just to confirm the row belongs to this
     // caller before touching it with the service client below — the
     // select_own RLS policy still applies here.
-    const userClient = getUserClient(req)!;
-    const { data: existing } = await userClient
+    const { data: existing } = await getServiceClient()
       .from("integration_connections")
       .select("access_token")
+      .eq("user_id", userId)
       .eq("provider", "google_calendar")
       .maybeSingle();
 

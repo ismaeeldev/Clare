@@ -72,7 +72,7 @@ export function SideNavRail({ activeKey, onNavigate, onLogout, className }: Side
               Claré
             </span>
             <span className="text-[11px] font-bold uppercase tracking-widest text-gold/90">
-              Assistant Privé
+              Assistant
             </span>
           </div>
         </div>
@@ -175,7 +175,7 @@ export function SideNavRail({ activeKey, onNavigate, onLogout, className }: Side
               <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full border border-navy bg-green" />
             </div>
             <div className="flex flex-col overflow-hidden">
-              <span className="text-[12px] font-bold text-white truncate">Espace Claré</span>
+              <span className="text-[12px] font-bold text-white truncate">Claré</span>
               <span className="text-[11px] text-gold/80 flex items-center gap-1">
                 <Sparkles size={9} className="text-gold" />
                 Sécurisé

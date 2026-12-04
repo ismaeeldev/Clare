@@ -25,6 +25,8 @@ import { todayKey, getWeekStart, dateKey } from "@/lib/dateUtils";
 import { loadLocal, saveLocal } from "@/lib/localStoragePlaceholder";
 import { fetchMealPlan, fetchShoppingChecks, toggleShoppingCheck, type MealPlanRow } from "@/lib/nutritionRepo";
 import { buildShoppingList, groupByAisle } from "@/lib/shoppingList";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Toast } from "@/components/ui/Toast";
 import { useEntitlement } from "@/hooks/useEntitlement";
 import { ApiTimeoutError } from "@/lib/apiClient";
 import type { NutritionFavori, NutritionRecette, NutritionScreenProps, NutritionTab } from "./types";
@@ -120,6 +122,8 @@ export function NutritionScreen({ userId, journal = [], profile }: NutritionScre
   // week. Otherwise the current week (the server only plans remaining days).
   const [weekOffset, setWeekOffset] = useState<0 | 1>(() => ([0, 6].includes(new Date().getDay()) ? 1 : 0));
   const weekStart = dateKey(getWeekStart(weekOffset));
+  const [regenAsk, setRegenAsk] = useState(false);
+  const [toast, setToast] = useState("");
   const [mealPlan, setMealPlan] = useState<MealPlanRow[] | null>(null);
   const [loadingPlan, setLoadingPlan] = useState(true);
   const [refreshingPlan, setRefreshingPlan] = useState(false);
@@ -237,6 +241,7 @@ export function NutritionScreen({ userId, journal = [], profile }: NutritionScre
       const result = await callEdgeFunction<{ meal_plans: MealPlanRow[]; week_start?: string }>("meal-plan-generate", { week_offset: weekOffset }, 100000);
       setMealPlan(result.meal_plans);
       setChecks(new Map());
+      setToast("Nouveau plan généré ✓");
       // Re-read with the SAME key the screen uses to load: if the server
       // saved under a different week key the plan would vanish on reload
       // (the original B1 bug) — fail loudly instead of "success then empty".
@@ -477,7 +482,7 @@ export function NutritionScreen({ userId, journal = [], profile }: NutritionScre
                       🍽️ Ton plan de la semaine
                     </h3>
                     {aiEntitled && (
-                      <button onClick={genPlan} disabled={generating} className="cursor-pointer border-none bg-transparent text-[11px] font-bold text-green-text transition-opacity duration-200 hover:opacity-70">
+                      <button onClick={() => setRegenAsk(true)} disabled={generating} className="cursor-pointer border-none bg-transparent text-[11px] font-bold text-green-text transition-opacity duration-200 hover:opacity-70">
                         Régénérer
                       </button>
                     )}
@@ -1037,6 +1042,18 @@ export function NutritionScreen({ userId, journal = [], profile }: NutritionScre
           </div>
         )}
       </div>
+      <ConfirmDialog
+        open={regenAsk}
+        title="Remplacer ton plan repas ?"
+        message="Un nouveau plan va remplacer celui de la semaine : les repas actuels seront perdus et les articles déjà cochés dans ta liste de courses seront décochés."
+        confirmLabel="Régénérer"
+        onConfirm={() => {
+          setRegenAsk(false);
+          genPlan();
+        }}
+        onCancel={() => setRegenAsk(false)}
+      />
+      <Toast message={toast} onClose={() => setToast("")} />
     </div>
   );
 }

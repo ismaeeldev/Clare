@@ -160,7 +160,7 @@ export function HomeScreen({
                 {todayFr()}
               </span>
               <span className="text-text-muted">•</span>
-              <span className="text-[11px] font-semibold text-meta">Espace Claré</span>
+              <span className="text-[11px] font-semibold text-meta">Claré</span>
             </div>
             <h1 className="font-display text-[22px] font-extrabold text-navy tracking-tight sm:text-[26px]">
               {salut}, {profile?.prenom || "Bienvenue"}

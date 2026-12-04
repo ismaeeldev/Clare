@@ -7,7 +7,7 @@ export interface LegalSection {
 }
 
 export interface LegalDoc {
-  slug: "cgu" | "privacy";
+  slug: "cgu" | "privacy" | "mentions-legales";
   title: string;
   intro: string;
   sections: LegalSection[];
@@ -169,4 +169,21 @@ export const PRIVACY: LegalDoc = {
   ],
 };
 
-export const LEGAL_DOCS: Record<LegalDoc["slug"], LegalDoc> = { cgu: CGU, privacy: PRIVACY };
+export const MENTIONS: LegalDoc = {
+  slug: "mentions-legales",
+  title: "Mentions légales",
+  intro: `Informations sur l'éditeur du service ${LEGAL_CONFIG.appName}.`,
+  sections: [
+    {
+      title: "Éditeur",
+      paragraphs: publisherLines.length > 0 ? publisherLines : ["Informations de l'éditeur en cours de publication."],
+    },
+    { title: "Contact", paragraphs: [contactLine] },
+    {
+      title: "Hébergement et services",
+      paragraphs: ["Application hébergée par Vercel Inc. ; données stockées chez Supabase ; paiements traités par Stripe ; assistant propulsé par Anthropic."],
+    },
+  ],
+};
+
+export const LEGAL_DOCS: Record<LegalDoc["slug"], LegalDoc> = { cgu: CGU, privacy: PRIVACY, "mentions-legales": MENTIONS };
