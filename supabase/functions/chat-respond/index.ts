@@ -16,9 +16,9 @@ import { corsHeaders } from "../_shared/cors.ts";
 import { errorResponse } from "../_shared/errors.ts";
 import { getUserClient, getUserId } from "../_shared/auth.ts";
 import { buildCompactContext } from "../_shared/context.ts";
-import { callClaudeStructured, logTokenUsage, CLAUDE_MODEL, type ClaudeMessage } from "../_shared/claude.ts";
+import { callClaudeStructured, logTokenUsage, modelFor, type ClaudeMessage } from "../_shared/claude.ts";
 import { chatRespondOutputSchema } from "../_shared/schemas.ts";
-import { checkDailyMessageLimit } from "../_shared/rateLimit.ts";
+import { capResponse, checkDailyMessageLimit } from "../_shared/rateLimit.ts";
 import { checkEntitlement } from "../_shared/entitlement.ts";
 import { buildDateContextText } from "../_shared/dateContext.ts";
 
@@ -36,6 +36,7 @@ Contexte réel de l'utilisateur (n'invente RIEN au-delà de ces faits) :
 - Rendez-vous aujourd'hui : ${ctx.todayAppointments.length > 0 ? ctx.todayAppointments.map((a) => `${a.time} ${a.title}`).join(", ") : "aucun"}
 - CA du mois : ${ctx.revenueThisMonth}€ ${ctx.revenueGoal > 0 ? `sur un objectif de ${ctx.revenueGoal}€` : "(pas d'objectif défini)"}
 - Signal de fatigue détecté : ${ctx.fatigueSignal ? "oui" : "non"}
+- Lieux enregistrés par l'utilisateur : ${ctx.lieux.length > 0 ? ctx.lieux.map((l) => `${l.nom} (${l.categorie}${l.ville ? `, ${l.ville}` : ""}${l.notes ? `, ${l.notes}` : ""})`).join(" ; ") : "aucun"}
 
 RÈGLES STRICTES :
 1. N'invente aucun fait qui n'est pas dans ce contexte ou dans le message de l'utilisateur.
@@ -73,10 +74,7 @@ Deno.serve(async (req: Request) => {
 
     const { allowed, count } = await checkDailyMessageLimit(client, userId);
     if (!allowed) {
-      return new Response(JSON.stringify({ error: `Limite quotidienne de messages atteinte (${count}).` }), {
-        status: 429,
-        headers: { ...corsHeaders, "content-type": "application/json" },
-      });
+      return capResponse(count);
     }
 
     const body = await req.json().catch(() => ({}));
@@ -133,6 +131,7 @@ Deno.serve(async (req: Request) => {
     const ctx = await buildCompactContext(client, userId);
 
     const { result, usage } = await callClaudeStructured({
+      functionName: "chat-respond",
       systemPrompt: buildSystemPrompt(ctx),
       messages: history,
       toolName: "chat_response",
@@ -229,7 +228,7 @@ Deno.serve(async (req: Request) => {
           explanation: proposal.explanation,
           status: "proposed",
           prompt_version: PROMPT_VERSION,
-          model_id: CLAUDE_MODEL,
+          model_id: modelFor("chat-respond"),
           idempotency_key: proposalIdempotencyKey,
         })
         .select("id, action_type, proposed_fields, explanation")

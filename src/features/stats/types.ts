@@ -7,7 +7,7 @@ import type { CoherenceFocusLogEntry, CoherenceJournalEntry } from "@/lib/calcul
  * agenda/lieux/routine — only used to build the old client-side prompt.
  */
 export interface StatsBilan {
-  note?: string;
+  note?: number | string;
   resume?: string;
   points_forts?: string[];
   points_attention?: string[];

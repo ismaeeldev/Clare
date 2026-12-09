@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { addDaysToKey, monthStartKeyParis, parisTimeLabel, todayParisKey } from "./weekDates.ts";
 import { parisDateParts } from "./dateContext.ts";
+import { extractLieux } from "./lieux.ts";
 import type { AgendaItem, Finances, JournalEntry, Lieu, Profile } from "./buildSystemPrompt.ts";
 
 /**
@@ -96,5 +97,8 @@ export async function buildFullContext(client: SupabaseClient, userId: string): 
   const revenus = (revenueRes.data ?? []).reduce((s: number, r) => s + Number(r.amount), 0);
   const depenses = (expenseRes.data ?? []).reduce((s: number, r) => s + Number(r.amount), 0);
 
-  return { profile, journal, agenda, finances: { revenus, depenses }, lieux: [] };
+  // Saved places live in profiles.preferences.saved_places (no dedicated table).
+  const lieux: Lieu[] = extractLieux(p?.preferences);
+
+  return { profile, journal, agenda, finances: { revenus, depenses }, lieux };
 }

@@ -13,9 +13,9 @@
 import { corsHeaders } from "../_shared/cors.ts";
 import { errorResponse } from "../_shared/errors.ts";
 import { getUserClient, getUserId } from "../_shared/auth.ts";
-import { callClaudeStructured, logTokenUsage, CLAUDE_MODEL } from "../_shared/claude.ts";
+import { callClaudeStructured, logTokenUsage, modelFor } from "../_shared/claude.ts";
 import { clerkExtractOutputSchema } from "../_shared/schemas.ts";
-import { checkDailyMessageLimit } from "../_shared/rateLimit.ts";
+import { capResponse, checkDailyMessageLimit } from "../_shared/rateLimit.ts";
 import { checkEntitlement } from "../_shared/entitlement.ts";
 import { buildDateContextText } from "../_shared/dateContext.ts";
 
@@ -55,9 +55,9 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const { allowed } = await checkDailyMessageLimit(client, userId);
+    const { allowed, count } = await checkDailyMessageLimit(client, userId);
     if (!allowed) {
-      return new Response(JSON.stringify({ error: "Limite quotidienne atteinte." }), { status: 429, headers: { ...corsHeaders, "content-type": "application/json" } });
+      return capResponse(count);
     }
 
     const body = await req.json().catch(() => ({}));
@@ -68,6 +68,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const { result, usage } = await callClaudeStructured({
+      functionName: "clerk-extract",
       systemPrompt: SYSTEM_PROMPT,
       messages: [
         {
@@ -152,7 +153,7 @@ Deno.serve(async (req: Request) => {
         explanation: `Idée notée dans le vide-tête : "${idea.text}"`,
         status: "proposed",
         prompt_version: PROMPT_VERSION,
-        model_id: CLAUDE_MODEL,
+        model_id: modelFor("clerk-extract"),
         idempotency_key: crypto.randomUUID(),
       });
     }
@@ -165,7 +166,7 @@ Deno.serve(async (req: Request) => {
         explanation: `Rendez-vous détecté dans le vide-tête : "${appt.title}" le ${appt.computed_date}`,
         status: "proposed",
         prompt_version: PROMPT_VERSION,
-        model_id: CLAUDE_MODEL,
+        model_id: modelFor("clerk-extract"),
         idempotency_key: crypto.randomUUID(),
       });
     }
@@ -178,7 +179,7 @@ Deno.serve(async (req: Request) => {
         explanation: `${fin.type === "revenue" ? "Revenu" : "Dépense"} détecté${fin.type === "revenue" ? "" : "e"} dans le vide-tête : ${fin.amount}€`,
         status: "proposed",
         prompt_version: PROMPT_VERSION,
-        model_id: CLAUDE_MODEL,
+        model_id: modelFor("clerk-extract"),
         idempotency_key: crypto.randomUUID(),
       });
     }
@@ -191,7 +192,7 @@ Deno.serve(async (req: Request) => {
         explanation: `État détecté dans le vide-tête : "${signal.note}"`,
         status: "proposed",
         prompt_version: PROMPT_VERSION,
-        model_id: CLAUDE_MODEL,
+        model_id: modelFor("clerk-extract"),
         idempotency_key: crypto.randomUUID(),
       });
     }

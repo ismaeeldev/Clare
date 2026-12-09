@@ -18,7 +18,7 @@ export const LEGAL_CONFIG = {
   /** Bump when the text changes materially (recorded with each sign-up consent). */
   version: "2026-12-04",
   priceLabel: "19,90 € / mois",
-  trialDays: 7,
+  trialDays: 14,
 } as const;
 
 export const PRICE_NOTE = `${LEGAL_CONFIG.trialDays} jours d'essai gratuit, sans carte bancaire · puis ${LEGAL_CONFIG.priceLabel}, sans engagement`;

@@ -28,11 +28,11 @@ export async function checkEntitlement(client: SupabaseClient, userId: string): 
   }
   if (!data) return { entitled: false, status: null };
   if (!ENTITLED_STATUSES.has(data.status ?? "")) return { entitled: false, status: data.status };
-  // The 7-day signup trial (migration 0024) is granted by writing
-  // status='trialing' with current_period_end 7 days out — nothing ever
+  // The 14-day signup trial (migrations 0024 + 0027) is granted by writing
+  // status='trialing' with current_period_end 14 days out — nothing ever
   // flips status away from 'trialing' on its own, so without this check
   // a trial that's never upgraded to a real Stripe subscription would
-  // stay entitled forever instead of actually expiring after 7 days as
+  // stay entitled forever instead of actually expiring after 14 days as
   // advertised. Scoped to 'trialing' only (not 'active' too) — a paying
   // customer's current_period_end is kept current by stripe-webhook on
   // each renewal, but webhook delivery can legitimately lag by minutes

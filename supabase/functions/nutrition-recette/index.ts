@@ -8,7 +8,7 @@ import { getUserClient, getUserId } from "../_shared/auth.ts";
 import { buildFullContext } from "../_shared/fullContext.ts";
 import { buildSystemPrompt } from "../_shared/buildSystemPrompt.ts";
 import { callClaudeStructured, logTokenUsage } from "../_shared/claude.ts";
-import { checkDailyMessageLimit } from "../_shared/rateLimit.ts";
+import { capResponse, checkDailyMessageLimit } from "../_shared/rateLimit.ts";
 import { checkEntitlement } from "../_shared/entitlement.ts";
 import { nutritionRecetteOutputSchema } from "../_shared/schemas.ts";
 
@@ -35,9 +35,9 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const { allowed } = await checkDailyMessageLimit(client, userId);
+    const { allowed, count } = await checkDailyMessageLimit(client, userId);
     if (!allowed) {
-      return new Response(JSON.stringify({ error: "Limite quotidienne atteinte." }), { status: 429, headers: { ...corsHeaders, "content-type": "application/json" } });
+      return capResponse(count);
     }
 
     const body = await req.json().catch(() => ({}));
@@ -57,6 +57,7 @@ Réponds via l'outil fourni avec une recette précise adaptée aux équipements 
 Objectif nutritionnel : ${ctx.profile.objectifNutrition || "maintien"}. Cible calorique/jour : ${ctx.profile.caloriesCible || "non précisée"}.`;
 
     const { result, usage } = await callClaudeStructured({
+      functionName: "nutrition-recette",
       systemPrompt,
       messages: [{ role: "user", content: msg }],
       toolName: "recipe",
@@ -66,7 +67,7 @@ Objectif nutritionnel : ${ctx.profile.objectifNutrition || "maintien"}. Cible ca
         properties: {
           nom: { type: "string" },
           temps: { type: "string" },
-          calories: { type: "string" },
+          calories: { type: "integer", description: "Calories (kcal) pour UNE portion, entier seul, sans texte ni unité" },
           ingredients: { type: "array", items: { type: "string" } },
           etapes: { type: "array", items: { type: "string" } },
         },

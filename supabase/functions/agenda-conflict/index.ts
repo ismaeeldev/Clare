@@ -9,9 +9,10 @@
 // overlap — read-only, never writes to calendar_items itself.
 import { corsHeaders } from "../_shared/cors.ts";
 import { errorResponse } from "../_shared/errors.ts";
+import { cleanAiText } from "../_shared/aiText.ts";
 import { getUserClient, getUserId } from "../_shared/auth.ts";
 import { callClaudeText, logTokenUsage } from "../_shared/claude.ts";
-import { checkDailyMessageLimit } from "../_shared/rateLimit.ts";
+import { capResponse, checkDailyMessageLimit } from "../_shared/rateLimit.ts";
 import { checkEntitlement } from "../_shared/entitlement.ts";
 
 const MAX_TOKENS = 200;
@@ -38,9 +39,9 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const { allowed } = await checkDailyMessageLimit(client, userId);
+    const { allowed, count } = await checkDailyMessageLimit(client, userId);
     if (!allowed) {
-      return new Response(JSON.stringify({ error: "Limite quotidienne atteinte." }), { status: 429, headers: { ...corsHeaders, "content-type": "application/json" } });
+      return capResponse(count);
     }
 
     const MAX_FIELD_LEN = 200;
@@ -55,10 +56,10 @@ Deno.serve(async (req: Request) => {
 
     const msg = `Chevauchement détecté : "${itemA}" (${timeA}) et "${itemB}" (${timeB}) se recouvrent dans le temps. Que me suggères-tu ?`;
 
-    const { result: text, usage } = await callClaudeText({ systemPrompt: SYSTEM_PROMPT, messages: [{ role: "user", content: msg }], maxTokens: MAX_TOKENS });
+    const { result: text, usage } = await callClaudeText({ functionName: "agenda-conflict", systemPrompt: SYSTEM_PROMPT, messages: [{ role: "user", content: msg }], maxTokens: MAX_TOKENS });
     logTokenUsage("agenda-conflict", userId, usage);
 
-    return new Response(JSON.stringify({ text }), { headers: { ...corsHeaders, "content-type": "application/json" } });
+    return new Response(JSON.stringify({ text: cleanAiText(text) }), { headers: { ...corsHeaders, "content-type": "application/json" } });
   } catch (err) {
     return errorResponse("agenda-conflict", err);
   }

@@ -11,7 +11,7 @@ import { getUserClient, getUserId } from "../_shared/auth.ts";
 import { buildFullContext } from "../_shared/fullContext.ts";
 import { buildSystemPrompt } from "../_shared/buildSystemPrompt.ts";
 import { callClaudeStructured, logTokenUsage } from "../_shared/claude.ts";
-import { checkDailyMessageLimit } from "../_shared/rateLimit.ts";
+import { capResponse, checkDailyMessageLimit } from "../_shared/rateLimit.ts";
 import { checkEntitlement } from "../_shared/entitlement.ts";
 import { statsBilanOutputSchema } from "../_shared/schemas.ts";
 
@@ -38,9 +38,9 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const { allowed } = await checkDailyMessageLimit(client, userId);
+    const { allowed, count } = await checkDailyMessageLimit(client, userId);
     if (!allowed) {
-      return new Response(JSON.stringify({ error: "Limite quotidienne atteinte." }), { status: 429, headers: { ...corsHeaders, "content-type": "application/json" } });
+      return capResponse(count);
     }
 
     const body = await req.json().catch(() => ({}));
@@ -76,6 +76,7 @@ Temps de focus profond : ${stats.totalFocusMin ?? 0}min sur ${stats.focusSession
 Projets travaillés : ${(stats.projets ?? []).map(([nom, c]) => `${nom} (${c}j)`).join(", ") || "non renseigné"}`;
 
     const { result, usage } = await callClaudeStructured({
+      functionName: "stats-bilan",
       systemPrompt,
       messages: [{ role: "user", content: msg }],
       toolName: "weekly_bilan",
@@ -83,7 +84,7 @@ Projets travaillés : ${(stats.projets ?? []).map(([nom, c]) => `${nom} (${c}j)`
       outputSchema: {
         type: "object",
         properties: {
-          note: { type: "string" },
+          note: { type: "integer", minimum: 0, maximum: 100, description: "Score global de la semaine, un entier de 0 à 100, sans texte ni unité" },
           resume: { type: "string" },
           points_forts: { type: "array", items: { type: "string" } },
           points_attention: { type: "array", items: { type: "string" } },

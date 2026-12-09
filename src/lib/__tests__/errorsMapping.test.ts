@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { classifyError } from "../../../supabase/functions/_shared/errors";
+import { classifyError } from "../../../supabase/functions/_shared/errorClassify";
 
 describe("classifyError never leaks provider text", () => {
   it.each([

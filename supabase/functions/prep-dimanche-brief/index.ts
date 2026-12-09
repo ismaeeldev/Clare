@@ -20,12 +20,13 @@ import { getUserClient, getUserId } from "../_shared/auth.ts";
 import { buildFullContext } from "../_shared/fullContext.ts";
 import { buildSystemPrompt } from "../_shared/buildSystemPrompt.ts";
 import { callClaudeStructured, logTokenUsage } from "../_shared/claude.ts";
-import { checkDailyMessageLimit } from "../_shared/rateLimit.ts";
+import { capResponse, checkDailyMessageLimit } from "../_shared/rateLimit.ts";
 import { checkEntitlement } from "../_shared/entitlement.ts";
 import { prepDimancheSummarySchema, prepDimanchePlanSchema } from "../_shared/schemas.ts";
 import { briefWeek } from "../_shared/weekDates.ts";
-import { normalizeBriefDays, shortenText, stripMarkdown, type BriefDay } from "../_shared/briefText.ts";
+import { normalizeBriefDays, shortenText, type BriefDay } from "../_shared/briefText.ts";
 import { errorResponse } from "../_shared/errors.ts";
+import { cleanAiText, cleanStringsDeep, frenchDayLabel } from "../_shared/aiText.ts";
 
 // Was 2000/2500 — a 2nd round of diagnostic logging (client still
 // reported failures after the first 48s-timeout fix) showed BOTH calls
@@ -71,9 +72,9 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const { allowed } = await checkDailyMessageLimit(client, userId);
+    const { allowed, count } = await checkDailyMessageLimit(client, userId);
     if (!allowed) {
-      return new Response(JSON.stringify({ error: "Limite quotidienne atteinte." }), { status: 429, headers: { ...corsHeaders, "content-type": "application/json" } });
+      return capResponse(count);
     }
 
     // The real meal plan of the planned week (Nutrition) is the ONLY source of
@@ -99,8 +100,13 @@ Deno.serve(async (req: Request) => {
     // The week this brief is FOR is computed in code (Fri/Sat/Sun -> next
     // week) and handed to the model; it must never invent dates or the title.
     const week = briefWeek();
-    const weekText = `Semaine à planifier : ${week.label}. Dates exactes (à utiliser telles quelles, format AAAA-MM-JJ) : ${week.days.map((d) => `${d.weekday} ${d.key}`).join(", ")}.`;
-    const contexte = `${weekText} Charge : ${form.chargeSemaine || "normale"}. Objectif : ${form.objectifPrincipal || "non précisé"}. Contraintes : ${form.contraintes || "aucune"}. Sport prévu : ${form.sportPrevu || ctx.profile.sport || "non précisé"}. Agenda : ${ctx.agenda.map((e) => `${e.date} ${e.heure} ${e.titre}`).join(", ") || "vide"}. Équipements : ${ctx.profile.equipements || "four"}. Temps cuisine : ${ctx.profile.tempsCuisine || "normal"}. Routine hebdo active : ${routineInput.hebdo?.join(", ") || "aucune"}. Routine quotidienne : ${routineInput.quotidien?.join(", ") || "aucune"}.`;
+    const weekText = `Semaine à planifier : ${week.label}. Jours : ${week.days.map((d) => frenchDayLabel(d.key)).join(", ")}. Dans tous tes textes, écris les dates en français (« lundi 7 décembre »), JAMAIS au format AAAA-MM-JJ.`;
+    // Sport days typed by the user: the brief must use exactly these days (client correction 7 Dec).
+    const DAY_NAMES = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"];
+    const sportText = String(form.sportPrevu || "").toLowerCase();
+    const sportDays = DAY_NAMES.filter((d) => new RegExp(`(?<![a-zà-ÿ])${d}(?![a-zà-ÿ])`).test(sportText));
+    const sportRule = sportDays.length > 0 ? ` SPORT : uniquement ${sportDays.join(", ")} — n'ajoute aucune séance de sport un autre jour.` : "";
+    const contexte = `${weekText} Charge : ${form.chargeSemaine || "normale"}. Objectif : ${form.objectifPrincipal || "non précisé"}. Contraintes : ${form.contraintes || "aucune"}. Sport prévu : ${form.sportPrevu || ctx.profile.sport || "non précisé"}. Agenda : ${ctx.agenda.map((e) => `${frenchDayLabel(e.date)} ${e.heure} ${e.titre}`).join(", ") || "vide"}. Équipements : ${ctx.profile.equipements || "four"}. Temps cuisine : ${ctx.profile.tempsCuisine || "normal"}. Routine hebdo active : ${routineInput.hebdo?.join(", ") || "aucune"}. Routine quotidienne : ${routineInput.quotidien?.join(", ") || "aucune"}.${sportRule}`;
 
     const basePrompt = buildSystemPrompt(ctx.profile, ctx.journal, ctx.agenda, ctx.finances, ctx.lieux);
 
@@ -110,7 +116,7 @@ Deno.serve(async (req: Request) => {
 
     const planPrompt =
       basePrompt +
-      `\nRÈGLE : utilise exactement ces 7 dates, une entrée par jour, du lundi au dimanche : ${week.days.map((d) => `${d.weekday} ${d.key}`).join(", ")} (champ "date" au format AAAA-MM-JJ, champ "jour" = nom du jour). Texte simple sans markdown. REPAS : ne propose AUCUN repas ni liste de courses et ne mentionne pas de plan repas : ils viennent du plan repas Nutrition de l'application. 1 grande tâche + 3 moyennes + 5 petites (tague (2min) si moins de 2 minutes) par jour, 7 jours exactement. Intègre la routine quotidienne (${routineInput.quotidien?.join(", ") || "aucune"}) dans les taches_5. Répartis la routine hebdo (${routineInput.hebdo?.join(", ") || "aucune"}) sur les bons jours.`;
+      `\nRÈGLE : utilise exactement ces 7 dates, une entrée par jour, du lundi au dimanche : ${week.days.map((d) => `${d.weekday} ${d.key}`).join(", ")} (champ "date" au format AAAA-MM-JJ, champ "jour" = nom du jour). Texte simple sans markdown ; dans les textes (conseil, alerte, tâches) jamais de date AAAA-MM-JJ, écris « mardi 8 décembre ». REPAS : ne propose AUCUN repas ni liste de courses et ne mentionne pas de plan repas : ils viennent du plan repas Nutrition de l'application. 1 grande tâche + 3 moyennes + 5 petites (tague (2min) si moins de 2 minutes) par jour, 7 jours exactement. Intègre la routine quotidienne (${routineInput.quotidien?.join(", ") || "aucune"}) dans les taches_5. Répartis la routine hebdo (${routineInput.hebdo?.join(", ") || "aucune"}) sur les bons jours.`;
 
     // The two Claude calls are fully independent (different prompts/tools/
     // outputs, neither depends on the other's result) — they MUST run via
@@ -124,6 +130,7 @@ Deno.serve(async (req: Request) => {
     // before this fix; none did after.
     const [summaryCall, planCall] = await Promise.all([
       callClaudeStructured({
+      functionName: "prep-dimanche-brief",
         systemPrompt: summaryPrompt,
         messages: [{ role: "user", content: `Prépare ma semaine. ${contexte}` }],
         toolName: "weekly_summary",
@@ -144,6 +151,7 @@ Deno.serve(async (req: Request) => {
         timeoutMs: CLAUDE_TIMEOUT_MS,
       }),
       callClaudeStructured({
+      functionName: "prep-dimanche-brief",
         systemPrompt: planPrompt,
         messages: [{ role: "user", content: `Génère le planning 1-3-5 pour ma semaine. ${contexte}` }],
         toolName: "weekly_plan",
@@ -182,18 +190,25 @@ Deno.serve(async (req: Request) => {
     // Deterministic clean-up (never trust the model for display-critical
     // fields): plain text, short resume, exactly 3 priorities, and days forced
     // onto the real calendar week.
-    const cleanList = (v?: string[]) => (v ?? []).map(stripMarkdown).filter(Boolean);
+    const cleanList = (v?: string[]) => (v ?? []).map(cleanAiText).filter(Boolean);
     const cleaned = {
       ...summaryOutput,
-      resume: shortenText(summaryOutput.resume, 420),
+      resume: cleanAiText(shortenText(summaryOutput.resume, 420)),
       priorites: cleanList(summaryOutput.priorites).slice(0, 3),
-      miroir_projets: summaryOutput.miroir_projets ? stripMarkdown(summaryOutput.miroir_projets) : summaryOutput.miroir_projets,
+      miroir_projets: summaryOutput.miroir_projets ? cleanAiText(summaryOutput.miroir_projets) : summaryOutput.miroir_projets,
       ne_pas_faire: cleanList(summaryOutput.ne_pas_faire),
-      finances: summaryOutput.finances ? stripMarkdown(summaryOutput.finances) : summaryOutput.finances,
-      motivation: summaryOutput.motivation ? shortenText(summaryOutput.motivation, 300) : summaryOutput.motivation,
+      finances: summaryOutput.finances ? cleanAiText(summaryOutput.finances) : summaryOutput.finances,
+      motivation: summaryOutput.motivation ? cleanAiText(shortenText(summaryOutput.motivation, 300)) : summaryOutput.motivation,
       courses: [] as string[], // shopping list now comes from the real meal plan (client)
     };
-    const jours = normalizeBriefDays(planOutput.jours as BriefDay[], week.days).map((d) => {
+    // Free text of every day cleaned (markdown, ISO dates); the machine `date` field stays AAAA-MM-JJ (the UI formats it).
+    const SPORT_WORDS = /(?<![\p{L}])(sport|séance|musculation|running|course à pied|footing|salle de sport|entra[iî]nement|natation|yoga|vélo)(?![\p{L}])/iu;
+    const dropOffDaySport = (d: BriefDay): BriefDay => {
+      if (sportDays.length === 0 || sportDays.includes(String(d.jour).toLowerCase())) return d;
+      const keep = (t: string) => !SPORT_WORDS.test(t);
+      return { ...d, taches_3: (d.taches_3 ?? []).filter(keep), taches_5: (d.taches_5 ?? []).filter(keep), ...(d.tache_1 && !keep(d.tache_1) ? { tache_1: "" } : {}) };
+    };
+    const jours = cleanStringsDeep(normalizeBriefDays(planOutput.jours as BriefDay[], week.days).map(dropOffDaySport)).map((d) => {
       const meals = mealByDay.get(d.date);
       const { repasMidi: _m, repasSoir: _s, ...rest } = d;
       void _m;

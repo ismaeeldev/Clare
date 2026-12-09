@@ -53,6 +53,7 @@ Deno.serve(async (req: Request) => {
     const ctx = await buildCompactContext(client, userId);
 
     const { result, usage } = await callClaudeStructured({
+      functionName: "chat-welcome",
       systemPrompt: buildSystemPrompt(mode, ctx),
       messages: [{ role: "user", content: "Génère mon message d'accueil." }],
       toolName: "welcome_message",

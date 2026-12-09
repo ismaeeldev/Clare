@@ -11,6 +11,7 @@ import { loadLocal, saveLocal } from "@/lib/localStoragePlaceholder";
 import { useEntitlement } from "@/hooks/useEntitlement";
 import { createTask, type Task } from "@/lib/agendaRepo";
 import type { FocusScreenProps, FocusSession } from "./types";
+import { cleanAiText } from "../../../supabase/functions/_shared/aiText";
 
 type FocusPhase = "setup" | "active" | "bilan";
 
@@ -116,7 +117,7 @@ export function FocusScreen({ userId, openTasks, onSessionDone, loading: loading
           const restoredTask = openTasks.find((t) => t.id === session.linkedTaskId) ?? null;
           setSelectedTask(restoredTask);
           setDuree(session.duree);
-          setAiMsg(session.aiMsg || "");
+          setAiMsg(cleanAiText(session.aiMsg || ""));
           setRemaining(remainingNow);
           setSessionStartedAt(session.startedAt);
           endTimeRef.current = session.endTime;
@@ -138,7 +139,7 @@ export function FocusScreen({ userId, openTasks, onSessionDone, loading: loading
     } else {
       try {
         const result = await callEdgeFunction<{ text: string }>("focus-assist", { mode: "prep", projet: selectedTask.title, duree });
-        text = result.text;
+        text = cleanAiText(result.text);
       } catch {
         text = "C'est parti. Concentre-toi, mets ton téléphone en silencieux.";
       }
@@ -214,7 +215,7 @@ export function FocusScreen({ userId, openTasks, onSessionDone, loading: loading
     } else {
       try {
         const result = await callEdgeFunction<{ text: string }>("focus-assist", { mode: "bilan", projet: selectedTask?.title ?? "", duree, notes });
-        setAiMsg(result.text);
+        setAiMsg(cleanAiText(result.text));
       } catch {
         setAiMsg("Bonne session. Note ta prochaine action concrète.");
       }

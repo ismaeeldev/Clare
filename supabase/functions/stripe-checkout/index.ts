@@ -34,7 +34,7 @@ Deno.serve(async (req: Request) => {
     // double-billed. Fail with a clear message instead of silently
     // allowing it — found in adversarial review, not a live incident.
     const { entitled } = await checkEntitlement(client, userId);
-    // Only a REAL Stripe subscription blocks a new checkout. The 7-day signup
+    // Only a REAL Stripe subscription blocks a new checkout. The 14-day signup
     // trial (and an expired trial / a stale "active" row) has no Stripe
     // subscription, and those users must be able to pay: before this fix
     // `entitled` alone blocked trial users ("Tu as déjà un abonnement

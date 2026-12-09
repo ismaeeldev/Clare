@@ -29,6 +29,7 @@ import { groupTasksByWeek } from "@/lib/tasksByWeek";
 import { findOverlappingIds } from "@/lib/agendaConflicts";
 import { callEdgeFunction } from "@/lib/edgeFunctions";
 import type { AgendaScreenProps } from "./types";
+import { aiErrorMessage } from "@/lib/aiErrors";
 
 type NewItemKind = "calendar" | "task";
 
@@ -283,8 +284,8 @@ export function AgendaScreen({ userId }: AgendaScreenProps) {
         time_b: new Date(other.starts_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }),
       });
       setConflictText((prev) => ({ ...prev, [item.id]: text }));
-    } catch {
-      setConflictError((prev) => ({ ...prev, [item.id]: "Impossible de charger la suggestion de Claré." }));
+    } catch (err) {
+      setConflictError((prev) => ({ ...prev, [item.id]: aiErrorMessage(err, "Impossible de charger la suggestion de Claré.") }));
     } finally {
       setConflictLoading((prev) => ({ ...prev, [item.id]: false }));
     }

@@ -9,7 +9,7 @@ import { getUserClient, getUserId } from "../_shared/auth.ts";
 import { buildFullContext } from "../_shared/fullContext.ts";
 import { buildSystemPrompt } from "../_shared/buildSystemPrompt.ts";
 import { callClaudeStructured, logTokenUsage } from "../_shared/claude.ts";
-import { checkDailyMessageLimit } from "../_shared/rateLimit.ts";
+import { capResponse, checkDailyMessageLimit } from "../_shared/rateLimit.ts";
 import { checkEntitlement } from "../_shared/entitlement.ts";
 
 const MAX_TOKENS = 300;
@@ -41,9 +41,9 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const { allowed } = await checkDailyMessageLimit(client, userId);
+    const { allowed, count } = await checkDailyMessageLimit(client, userId);
     if (!allowed) {
-      return new Response(JSON.stringify({ error: "Limite quotidienne atteinte." }), { status: 429, headers: { ...corsHeaders, "content-type": "application/json" } });
+      return capResponse(count);
     }
 
     const body = await req.json().catch(() => ({}));
@@ -67,6 +67,7 @@ Si l'idée mentionne l'un de ces projets, ou un projet explicitement nommé dans
 
     try {
       const { result, usage } = await callClaudeStructured({
+      functionName: "idees-classify",
         systemPrompt,
         messages: [{ role: "user", content: `Classe cette idée : "${texte}"` }],
         toolName: "classify_idea",

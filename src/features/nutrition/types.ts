@@ -20,7 +20,7 @@ export type NutritionTab = "plan" | "recette" | "favoris";
 export interface NutritionRecette {
   nom?: string;
   temps?: string;
-  calories?: string;
+  calories?: number | string;
   ingredients?: string[];
   etapes?: string[];
   erreur?: string;

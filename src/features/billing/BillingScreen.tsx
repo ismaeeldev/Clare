@@ -59,7 +59,7 @@ export function BillingScreen({
   onManage: () => void;
   onBack: () => void;
 }) {
-  // A 'trialing' row (the 7-day signup trial, migration 0024) never flips
+  // A 'trialing' row (the 14-day signup trial, migrations 0024 + 0027) never flips
   // status on its own once its current_period_end passes — matches
   // _shared/entitlement.ts's server-side check (the actual access gate;
   // this is display only). Without this, the banner would keep claiming

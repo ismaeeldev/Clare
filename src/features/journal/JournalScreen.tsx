@@ -25,6 +25,8 @@ import {
   type NewJournalEntry,
 } from "@/lib/journalRepo";
 import type { JournalForm, JournalScreenProps } from "./types";
+import { cleanAiText } from "../../../supabase/functions/_shared/aiText";
+import { aiErrorMessage } from "@/lib/aiErrors";
 
 /**
  * JournalScreen — Step 3.4, rebuilt from the Step 1.3 structural port
@@ -70,6 +72,7 @@ export function JournalScreen({ userId }: JournalScreenProps) {
   });
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "queued" | "error">("idle");
   const [saveError, setSaveError] = useState("");
+  const [feedbackMsg, setFeedbackMsg] = useState("");
   const [analyzing, setAnalyzing] = useState(false);
   const [dicteeActive, setDicteeActive] = useState<boolean | "sport">(false);
   const [dicteeError, setDicteeError] = useState("");
@@ -227,6 +230,7 @@ export function JournalScreen({ userId }: JournalScreenProps) {
     }
     setFeedbackBlockedByPlan(false);
     setAnalyzing(true);
+    setFeedbackMsg("");
     try {
       const res = await callEdgeFunction<{ ai_feedback?: string; skipped?: string }>(
         "journal-feedback",
@@ -234,7 +238,7 @@ export function JournalScreen({ userId }: JournalScreenProps) {
         30000
       );
       if (res?.ai_feedback) {
-        const feedback = res.ai_feedback;
+        const feedback = cleanAiText(res.ai_feedback);
         setToday((prev) =>
           prev
             ? { ...prev, ai_feedback: feedback, ai_feedback_status: "ready" }
@@ -244,7 +248,8 @@ export function JournalScreen({ userId }: JournalScreenProps) {
         const refreshed = await fetchEntryForDate(userId, targetDate);
         if (refreshed) setToday(refreshed);
       }
-    } catch {
+    } catch (err) {
+      setFeedbackMsg(aiErrorMessage(err, ""));
       setToday((prev) => (prev ? { ...prev, ai_feedback_status: "failed" } : null));
     } finally {
       setAnalyzing(false);
@@ -505,11 +510,11 @@ export function JournalScreen({ userId }: JournalScreenProps) {
                   <UpgradePrompt message="L'analyse personnalisée de ta journée par Claré est réservée aux membres Premium." />
                 ) : today.ai_feedback_status === "ready" && today.ai_feedback ? (
                   <p className="whitespace-pre-wrap text-sm leading-relaxed text-navy font-medium m-0">
-                    {today.ai_feedback}
+                    {cleanAiText(today.ai_feedback)}
                   </p>
                 ) : today.ai_feedback_status === "failed" ? (
                   <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-                    <p className="text-xs text-meta m-0">L'analyse n'a pas pu aboutir cette fois-ci.</p>
+                    <p className="text-xs text-meta m-0">{feedbackMsg || "L'analyse n'a pas pu aboutir cette fois-ci."}</p>
                     <button
                       type="button"
                       onClick={() => requestAnalysis(today.entry_date)}

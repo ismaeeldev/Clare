@@ -7,7 +7,12 @@
 // system prompt server-side and passes a fixed max_tokens constant, per
 // CLA-FR-005's hard requirement (docs/03_MasterPrompts.md Step 4.2 task 3).
 
-const ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages";
+import { getServiceClient } from "./serviceClient.ts";
+import { CACHE_BREAK } from "./cacheMark.ts";
+import { todayParisKey } from "./weekDates.ts";
+
+// Test seam: the local harness points this at a fake Anthropic server (credit error, truncation, malformed values…).
+const ANTHROPIC_API_URL = Deno.env.get("ANTHROPIC_API_URL") || "https://api.anthropic.com/v1/messages";
 const ANTHROPIC_VERSION = "2023-06-01";
 // claude-sonnet-4-5 was retired by Anthropic on 2026-11-30 (every AI call
 // returned a 404 not_found_error). claude-sonnet-4-6 is the drop-in
@@ -15,7 +20,20 @@ const ANTHROPIC_VERSION = "2023-06-01";
 // on (claude-sonnet-5-5 does NOT: "tool_choice type tool/any not supported").
 // Overridable without a code change via the CLAUDE_MODEL function secret.
 export const CLAUDE_MODEL = Deno.env.get("CLAUDE_MODEL") || "claude-sonnet-4-6";
-const MODEL = CLAUDE_MODEL;
+const MODEL_NAME_OK = /^claude-[a-z0-9.-]{3,60}$/;
+
+/**
+ * Model for one edge function: CLAUDE_MODEL_<FUNCTION_NAME_UPPER_SNAKE> (e.g. CLAUDE_MODEL_FOCUS_ASSIST),
+ * falling back to CLAUDE_MODEL, then the code default. A malformed value is ignored (a typo in a secret must
+ * never reach the API).
+ */
+export function modelFor(functionName?: string): string {
+  if (functionName) {
+    const v = Deno.env.get(`CLAUDE_MODEL_${functionName.toUpperCase().replace(/[^A-Z0-9]/g, "_")}`);
+    if (v && MODEL_NAME_OK.test(v)) return v;
+  }
+  return MODEL_NAME_OK.test(CLAUDE_MODEL) ? CLAUDE_MODEL : "claude-sonnet-4-6";
+}
 
 // Every client-side call into an edge function that uses this module has
 // its own timeout (e.g. chat-respond's 45s in ChatScreen.tsx) — but until
@@ -57,21 +75,56 @@ interface JsonSchema {
   required?: string[];
 }
 
+// Claude 5.x models think by default and the thinking tokens are billed against max_tokens: a 400-token journal
+// answer then arrives cut or empty (client test 7 Dec, measured with haiku-5-5). Short UI answers need no thinking.
+function thinkingOff(model: string): Record<string, unknown> {
+  return /^claude-[a-z]+-5/.test(model) ? { thinking: { type: "disabled" } } : {};
+}
+
+/** Either a plain prompt, or a stable part (instructions + profile: cacheable) followed by the per-call data. */
+export type SystemPrompt = string | { stable: string; dynamic: string };
+
+function buildSystem(system: SystemPrompt): string | Array<Record<string, unknown>> {
+  if (typeof system === "string") {
+    const at = system.indexOf(CACHE_BREAK);
+    if (at < 0) return system;
+    return buildSystem({ stable: system.slice(0, at), dynamic: system.slice(at + CACHE_BREAK.length) });
+  }
+  const blocks: Array<Record<string, unknown>> = [{ type: "text", text: system.stable, cache_control: { type: "ephemeral" } }];
+  if (system.dynamic.trim()) blocks.push({ type: "text", text: system.dynamic });
+  return blocks;
+}
+
 export interface TokenUsage {
   input_tokens: number;
   output_tokens: number;
+  cache_read_input_tokens?: number;
+  cache_creation_input_tokens?: number;
+  /** Set by this module: the model that actually answered. */
+  model?: string;
+}
+
+/** The model stopped because it hit max_tokens: the output is cut and must never be shown or stored. */
+export class AiTruncatedError extends Error {
+  maxTokens: number;
+  constructor(maxTokens: number) {
+    super(`Claude output truncated at max_tokens (${maxTokens}) — réponse coupée`);
+    this.name = "AiTruncatedError";
+    this.maxTokens = maxTokens;
+  }
+}
+
+/** The model answered with no usable text. */
+export class AiEmptyError extends Error {
+  constructor() {
+    super("Claude n'a retourné aucune réponse exploitable");
+    this.name = "AiEmptyError";
+  }
 }
 
 /**
- * Token-usage logging — docs/03_MasterPrompts.md Step 4.2 task 4: "Record
- * token usage per call (for later admin visibility) without logging full
- * sensitive prompt/journal content by default (NFR-02 privacy)." Logged to
- * the Edge Function's own stdout (captured by Supabase's function logs,
- * viewable in the dashboard) rather than a dedicated DB table — no table
- * for per-call usage rows exists in the Phase 2 schema (05_DataModel.md
- * §1), and adding one is a schema change outside this fix's scope. Every
- * field logged here is metadata only (caller function name, user id,
- * token counts) — never the prompt or response content itself.
+ * Token-usage logging + durable usage row (ai_usage: model, tokens, Paris day). The row is what the daily
+ * cap counts, so it is written ONLY after a successful call. Never logs prompt/response content (NFR-02).
  */
 export function logTokenUsage(functionName: string, userId: string, usage: TokenUsage | undefined): void {
   if (!usage) return;
@@ -80,21 +133,99 @@ export function logTokenUsage(functionName: string, userId: string, usage: Token
       event: "claude_token_usage",
       function: functionName,
       user_id: userId,
+      model: usage.model ?? null,
       input_tokens: usage.input_tokens,
       output_tokens: usage.output_tokens,
+      cache_read_input_tokens: usage.cache_read_input_tokens ?? 0,
+      cache_creation_input_tokens: usage.cache_creation_input_tokens ?? 0,
       at: new Date().toISOString(),
     })
   );
+  const p = recordAiUsage(functionName, userId, usage);
+  // deno-lint-ignore no-explicit-any
+  const rt = (globalThis as any).EdgeRuntime;
+  if (rt?.waitUntil) rt.waitUntil(p);
+}
+
+async function recordAiUsage(functionName: string, userId: string, usage: TokenUsage): Promise<void> {
+  try {
+    const { error } = await getServiceClient().from("ai_usage").insert({
+      user_id: userId,
+      function_name: functionName,
+      model: usage.model ?? null,
+      input_tokens: usage.input_tokens ?? null,
+      output_tokens: usage.output_tokens ?? null,
+      cache_read_tokens: usage.cache_read_input_tokens ?? 0,
+      cache_creation_tokens: usage.cache_creation_input_tokens ?? 0,
+      day: todayParisKey(),
+    });
+    if (error) console.log(JSON.stringify({ event: "ai_usage_insert_failed", function: functionName, error: error.message }));
+  } catch (e) {
+    console.log(JSON.stringify({ event: "ai_usage_insert_failed", function: functionName, error: e instanceof Error ? e.message : String(e) }));
+  }
+}
+
+interface RawCall {
+  functionName?: string;
+  systemPrompt: SystemPrompt;
+  messages: ClaudeMessage[];
+  maxTokens: number;
+  timeoutMs: number;
+  tool?: { name: string; description: string; schema: JsonSchema };
+}
+
+// One Anthropic request. Truncation (stop_reason = max_tokens) is retried ONCE with a 1.5x budget, then raised:
+// a cut text/object is never returned to the caller.
+// deno-lint-ignore no-explicit-any
+async function callAnthropic(c: RawCall): Promise<{ data: any; model: string }> {
+  const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
+  if (!apiKey) throw new Error("ANTHROPIC_API_KEY not configured on the server");
+  const model = modelFor(c.functionName);
+  let maxTokens = c.maxTokens;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = await fetchWithTimeout(
+      ANTHROPIC_API_URL,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-key": apiKey, "anthropic-version": ANTHROPIC_VERSION },
+        body: JSON.stringify({
+          model,
+          max_tokens: maxTokens,
+          ...thinkingOff(model),
+          system: buildSystem(c.systemPrompt),
+          messages: c.messages,
+          ...(c.tool
+            ? { tools: [{ name: c.tool.name, description: c.tool.description, input_schema: c.tool.schema }], tool_choice: { type: "tool", name: c.tool.name } }
+            : {}),
+        }),
+      },
+      c.timeoutMs
+    );
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      throw new Error(`Anthropic API error (${res.status}): ${errText.slice(0, 300)}`);
+    }
+    const data = await res.json();
+    if (data.stop_reason === "max_tokens") {
+      if (attempt === 0) {
+        console.log(JSON.stringify({ event: "claude_truncated_retry", function: c.functionName ?? null, model, max_tokens: maxTokens }));
+        maxTokens = Math.ceil(maxTokens * 1.5);
+        continue;
+      }
+      throw new AiTruncatedError(maxTokens);
+    }
+    return { data, model };
+  }
+  throw new AiTruncatedError(maxTokens);
 }
 
 /**
  * Calls Claude with a forced tool_choice so the response is guaranteed to
  * be the tool's structured input, not free text — the caller then still
- * runs the actual Zod schema over it (this function doesn't validate
- * schema conformance itself, callers do, so the exact validation error is
- * visible to them).
+ * runs the actual Zod schema over it.
  */
 export async function callClaudeStructured({
+  functionName,
   systemPrompt,
   messages,
   toolName,
@@ -103,109 +234,37 @@ export async function callClaudeStructured({
   maxTokens,
   timeoutMs = CLAUDE_FETCH_TIMEOUT_MS,
 }: {
-  systemPrompt: string;
+  functionName?: string;
+  systemPrompt: SystemPrompt;
   messages: ClaudeMessage[];
   toolName: string;
   toolDescription: string;
   outputSchema: JsonSchema;
   maxTokens: number;
-  // Per-call override of CLAUDE_FETCH_TIMEOUT_MS's 35s default — needed by
-  // prep-dimanche-brief, whose prompts (full user context, a 7-day 1-3-5
-  // plan) are documented to legitimately take 20-40s each, routinely
-  // exceeding the 35s default tuned for chat-respond's much shorter
-  // single-turn replies. A client report confirmed this failed on every
-  // real attempt with "Claude n'a pas répondu dans le délai imparti
-  // (35s)" — the fix is this override, not a blanket timeout increase for
-  // every caller (which would reopen the exact client-vs-server timeout
-  // race this module's 35s default exists to close for callers whose
-  // client-side timeout actually IS ~45s).
+  // Per-call override of CLAUDE_FETCH_TIMEOUT_MS (prep-dimanche-brief legitimately needs 20-40 s per call).
   timeoutMs?: number;
 }): Promise<{ result: unknown; usage: TokenUsage | undefined }> {
-  const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
-  if (!apiKey) {
-    throw new Error("ANTHROPIC_API_KEY not configured on the server");
-  }
-
-  const res = await fetchWithTimeout(
-    ANTHROPIC_API_URL,
-    {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": apiKey,
-        "anthropic-version": ANTHROPIC_VERSION,
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        max_tokens: maxTokens,
-        system: systemPrompt,
-        messages,
-        tools: [
-          {
-            name: toolName,
-            description: toolDescription,
-            input_schema: outputSchema,
-          },
-        ],
-        tool_choice: { type: "tool", name: toolName },
-      }),
-    },
-    timeoutMs
-  );
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new Error(`Anthropic API error (${res.status}): ${errText.slice(0, 300)}`);
-  }
-
-  const data = await res.json();
+  const { data, model } = await callAnthropic({ functionName, systemPrompt, messages, maxTokens, timeoutMs, tool: { name: toolName, description: toolDescription, schema: outputSchema } });
   const toolUse = data.content?.find((block: { type: string }) => block.type === "tool_use");
-  if (!toolUse) {
-    throw new Error("Claude did not return a tool_use block");
-  }
-  return { result: toolUse.input, usage: data.usage };
+  if (!toolUse) throw new Error("Claude did not return a tool_use block");
+  return { result: toolUse.input, usage: data.usage ? { ...data.usage, model } : undefined };
 }
 
-/**
- * Plain free-text Claude call — for the handful of prompts whose contract
- * is genuinely "a short natural-language response" rather than a
- * structured object (Focus's mental-prep/session-bilan messages). Still
- * server-owned with a fixed max_tokens, same as callClaudeStructured.
- */
+/** Plain free-text Claude call (short natural-language replies). Empty text is a failure, never a result. */
 export async function callClaudeText({
+  functionName,
   systemPrompt,
   messages,
   maxTokens,
 }: {
-  systemPrompt: string;
+  functionName?: string;
+  systemPrompt: SystemPrompt;
   messages: ClaudeMessage[];
   maxTokens: number;
 }): Promise<{ result: string; usage: TokenUsage | undefined }> {
-  const apiKey = Deno.env.get("ANTHROPIC_API_KEY");
-  if (!apiKey) {
-    throw new Error("ANTHROPIC_API_KEY not configured on the server");
-  }
-
-  const res = await fetchWithTimeout(
-    ANTHROPIC_API_URL,
-    {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": apiKey,
-        "anthropic-version": ANTHROPIC_VERSION,
-      },
-      body: JSON.stringify({ model: MODEL, max_tokens: maxTokens, system: systemPrompt, messages }),
-    },
-    CLAUDE_FETCH_TIMEOUT_MS
-  );
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new Error(`Anthropic API error (${res.status}): ${errText.slice(0, 300)}`);
-  }
-
-  const data = await res.json();
+  const { data, model } = await callAnthropic({ functionName, systemPrompt, messages, maxTokens, timeoutMs: CLAUDE_FETCH_TIMEOUT_MS });
   const textBlock = data.content?.find((block: { type: string }) => block.type === "text");
-  return { result: textBlock?.text ?? "", usage: data.usage };
+  const text: string = textBlock?.text ?? "";
+  if (!text.trim()) throw new AiEmptyError();
+  return { result: text, usage: data.usage ? { ...data.usage, model } : undefined };
 }

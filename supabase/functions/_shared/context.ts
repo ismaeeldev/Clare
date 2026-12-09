@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { addDaysToKey, monthStartKeyParis, parisTimeLabel, todayParisKey } from "./weekDates.ts";
 import { parisMidnightInstant } from "./dateContext.ts";
+import { extractLieux, type SavedPlace } from "./lieux.ts";
 
 /**
  * Builds the minimized context every chat-* Edge Function sends to Claude —
@@ -17,6 +18,8 @@ export interface CompactContext {
   revenueThisMonth: number;
   revenueGoal: number;
   fatigueSignal: boolean;
+  /** Saved places (profiles.preferences.saved_places), shape-checked and capped. */
+  lieux: SavedPlace[];
 }
 
 export async function buildCompactContext(client: SupabaseClient, userId: string): Promise<CompactContext> {
@@ -30,7 +33,7 @@ export async function buildCompactContext(client: SupabaseClient, userId: string
   const sevenDaysAgoKey = addDaysToKey(todayKey, -7);
 
   const [profileRes, appointmentsRes, financeRes, journalRes] = await Promise.all([
-    client.from("profiles").select("display_name, business").eq("user_id", userId).maybeSingle(),
+    client.from("profiles").select("display_name, business, preferences").eq("user_id", userId).maybeSingle(),
     client
       .from("calendar_items")
       .select("title, starts_at")
@@ -47,7 +50,10 @@ export async function buildCompactContext(client: SupabaseClient, userId: string
   // so revenueGoal was silently always 0 for every user.
   const business = (profileRes.data?.business as { objectifCA?: string } | null) ?? null;
 
+  const lieux = extractLieux(profileRes.data?.preferences);
+
   return {
+    lieux,
     displayName: profileRes.data?.display_name ?? "",
     todayAppointments: (appointmentsRes.data ?? []).map((a) => ({
       title: a.title as string,

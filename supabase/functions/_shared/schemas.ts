@@ -1,5 +1,10 @@
 // @deno-types="npm:@types/node"
 import { z } from "npm:zod@4";
+import { cleanAiText, toBoundedInt } from "./aiText.ts";
+
+// A text the model wrote: markdown removed + ISO dates made French before it can reach a screen or the DB.
+const aiText = z.string().transform((v) => cleanAiText(v));
+const aiTextList = z.array(aiText);
 
 /**
  * Shared Zod output schemas for the Edge Functions in this project — per
@@ -150,21 +155,23 @@ export type PrepDimanchePlan = z.infer<typeof prepDimanchePlanSchema>;
 
 // nutrition-recette
 export const nutritionRecetteOutputSchema = z.object({
-  nom: z.string(),
-  temps: z.string().optional(),
-  calories: z.string().optional(),
-  ingredients: z.array(z.string()),
-  etapes: z.array(z.string()),
+  nom: aiText,
+  temps: aiText.optional(),
+  // kcal per portion as an INTEGER – a messy string such as "~2250 (portion 2 : …)" is coerced, the unit is added by the UI.
+  calories: z.preprocess((v) => toBoundedInt(v, 0, 5000), z.number().int().optional()),
+  ingredients: aiTextList,
+  etapes: aiTextList,
 });
 export type NutritionRecetteOutput = z.infer<typeof nutritionRecetteOutputSchema>;
 
 // stats-bilan
 export const statsBilanOutputSchema = z.object({
-  note: z.string().optional(),
-  resume: z.string(),
-  points_forts: z.array(z.string()).optional(),
-  points_attention: z.array(z.string()).optional(),
-  priorites_semaine_prochaine: z.array(z.string()).optional(),
-  motivation: z.string().optional(),
+  // Score 0-100 as an INTEGER: the model once returned "78/100 | Sport 100/100 · Finances 50/100 …" which overflowed the card.
+  note: z.preprocess((v) => toBoundedInt(v, 0, 100), z.number().int().min(0).max(100).optional()),
+  resume: aiText,
+  points_forts: aiTextList.optional(),
+  points_attention: aiTextList.optional(),
+  priorites_semaine_prochaine: aiTextList.optional(),
+  motivation: aiText.optional(),
 });
 export type StatsBilanOutput = z.infer<typeof statsBilanOutputSchema>;

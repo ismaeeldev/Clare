@@ -12,6 +12,8 @@ import { sportGoalDays, sportRatioLabel } from "@/lib/sport";
 import { dateKey } from "@/lib/dateUtils";
 import { useEntitlement } from "@/hooks/useEntitlement";
 import type { StatsBilan, StatsScreenProps } from "./types";
+import { toBoundedInt } from "../../../supabase/functions/_shared/aiText";
+import { aiErrorMessage } from "@/lib/aiErrors";
 
 /**
  * StatsSkeleton — shaped to match the real loaded layout (navy coherence
@@ -178,10 +180,10 @@ export function StatsScreen({ profile, journal, finances, weekFinances, focusLog
         40000
       );
       setBilan(parsed);
-    } catch {
+    } catch (err) {
       // Never show the raw error message — could be a Supabase/Edge
       // Function internal string, not something meaningful to the user.
-      setBilan({ erreur: "Le bilan a échoué. Réessaie." });
+      setBilan({ erreur: aiErrorMessage(err, "Le bilan a échoué. Réessaie.") });
     }
     setLoadingBilan(false);
   };
@@ -246,7 +248,7 @@ export function StatsScreen({ profile, journal, finances, weekFinances, focusLog
           ))}
         </div>
 
-        <div className="mb-2.5 grid grid-cols-10 gap-[3px]">
+        <div className="mb-2.5 grid max-w-[420px] grid-cols-10 gap-[3px]" data-testid="sport-grid">
           {Array.from({ length: 30 }, (_, i) => {
             const d = new Date();
             d.setDate(d.getDate() - (29 - i));
@@ -516,9 +518,9 @@ export function StatsScreen({ profile, journal, finances, weekFinances, focusLog
                         {bilan.resume}
                       </p>
                     </div>
-                    {bilan.note && (
-                      <div className="ml-4 flex h-14 w-14 shrink-0 items-center justify-center rounded-[14px] bg-gold text-[24px] font-black text-navy shadow-gold-glow">
-                        {bilan.note}
+                    {toBoundedInt(bilan.note, 0, 100) !== undefined && (
+                      <div className="ml-4 flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-[14px] bg-gold text-[22px] font-black leading-none text-navy shadow-gold-glow" aria-label={`Note ${toBoundedInt(bilan.note, 0, 100)} sur 100`}>
+                        {toBoundedInt(bilan.note, 0, 100)}
                       </div>
                     )}
                   </div>

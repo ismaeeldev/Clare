@@ -2,6 +2,18 @@ import { FunctionsHttpError } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import { apiCall, ApiTimeoutError } from "@/lib/apiClient";
 
+/** Error thrown for a non-2xx edge-function answer: keeps the machine `code` (ai_unavailable, daily_cap, …) next to the safe French message. */
+export class EdgeFunctionError extends Error {
+  code?: string;
+  status?: number;
+  constructor(message: string, code?: string, status?: number) {
+    super(message);
+    this.name = "EdgeFunctionError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
 /**
  * Shared client for calling this project's Supabase Edge Functions
  * (supabase/functions/*) — Step 4.2's real server-side AI pipeline,
@@ -26,13 +38,14 @@ export async function callEdgeFunction<T>(name: string, body: Record<string, unk
     // caller (AdminRoute's forbidden-detection included) only ever sees
     // the generic SDK message, never the function's real error reason.
     if (error instanceof FunctionsHttpError) {
+      const status = (error.context as Response).status;
       const body = await error.context.json().catch(() => null);
-      if (body?.error) throw new Error(body.error);
+      if (body?.error) throw new EdgeFunctionError(body.error, typeof body.code === "string" ? body.code : undefined, status);
     }
     throw new Error(error.message || `Erreur lors de l'appel à ${name}`);
   }
   if (data?.error) {
-    throw new Error(data.error);
+    throw new EdgeFunctionError(data.error, typeof data.code === "string" ? data.code : undefined);
   }
   return data as T;
 }

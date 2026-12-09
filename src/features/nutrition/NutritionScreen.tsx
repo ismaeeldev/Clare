@@ -25,11 +25,13 @@ import { todayKey, getWeekStart, dateKey } from "@/lib/dateUtils";
 import { loadLocal, saveLocal } from "@/lib/localStoragePlaceholder";
 import { fetchMealPlan, fetchShoppingChecks, toggleShoppingCheck, type MealPlanRow } from "@/lib/nutritionRepo";
 import { buildShoppingList, groupByAisle } from "@/lib/shoppingList";
+import { toBoundedInt } from "../../../supabase/functions/_shared/aiText";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Toast } from "@/components/ui/Toast";
 import { useEntitlement } from "@/hooks/useEntitlement";
 import { ApiTimeoutError } from "@/lib/apiClient";
 import type { NutritionFavori, NutritionRecette, NutritionScreenProps, NutritionTab } from "./types";
+import { aiErrorMessage } from "@/lib/aiErrors";
 
 const TABS: { id: NutritionTab; label: (favorisCount: number) => string }[] = [
   { id: "plan", label: () => "Plan semaine" },
@@ -294,9 +296,9 @@ export function NutritionScreen({ userId, journal = [], profile }: NutritionScre
     try {
       const parsed = await callEdgeFunction<NutritionRecette>("nutrition-recette", { envie: recetteEnvie }, 40000);
       setRecetteResult(parsed);
-    } catch {
+    } catch (err) {
       // Same rule as genPlan's catch — never show a raw error message.
-      setRecetteResult({ erreur: "La recherche de recette a échoué. Réessaie." });
+      setRecetteResult({ erreur: aiErrorMessage(err, "La recherche de recette a échoué. Réessaie.") });
     }
     setLoadingRecette(false);
   };
@@ -831,10 +833,10 @@ export function NutritionScreen({ userId, journal = [], profile }: NutritionScre
                             {recetteResult.temps}
                           </span>
                         )}
-                        {recetteResult.calories && (
+                        {toBoundedInt(recetteResult.calories, 0, 5000) !== undefined && (
                           <span className="flex items-center gap-1.5 rounded-lg bg-green-soft px-2.5 py-1 text-[11px] font-extrabold text-green-text">
                             <Flame className="h-3.5 w-3.5" />
-                            ~{recetteResult.calories} kcal
+                            ~{toBoundedInt(recetteResult.calories, 0, 5000) ?? "?"} kcal
                           </span>
                         )}
                       </div>
@@ -974,10 +976,10 @@ export function NutritionScreen({ userId, journal = [], profile }: NutritionScre
                                 {f.contenu.temps}
                               </span>
                             )}
-                            {f.contenu?.calories && (
+                            {toBoundedInt(f.contenu?.calories, 0, 5000) !== undefined && (
                               <span className="flex items-center gap-1 rounded-md bg-green-soft px-2 py-0.5 text-[11px] font-extrabold text-green-text">
                                 <Flame className="h-3 w-3" />
-                                {f.contenu.calories} kcal
+                                ~{toBoundedInt(f.contenu.calories, 0, 5000)} kcal
                               </span>
                             )}
                           </div>

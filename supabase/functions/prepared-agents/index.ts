@@ -21,7 +21,7 @@ import { corsHeaders } from "../_shared/cors.ts";
 import { errorResponse } from "../_shared/errors.ts";
 import { getUserClient, getUserId } from "../_shared/auth.ts";
 import { callClaudeStructured, logTokenUsage } from "../_shared/claude.ts";
-import { checkDailyMessageLimit } from "../_shared/rateLimit.ts";
+import { capResponse, checkDailyMessageLimit } from "../_shared/rateLimit.ts";
 import { checkEntitlement } from "../_shared/entitlement.ts";
 import { revenueCatchupPlanSchema, sportSessionPlanSchema } from "../_shared/schemas.ts";
 import { parisDateParts } from "../_shared/dateContext.ts";
@@ -57,9 +57,9 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const { allowed } = await checkDailyMessageLimit(client, userId);
+    const { allowed, count } = await checkDailyMessageLimit(client, userId);
     if (!allowed) {
-      return new Response(JSON.stringify({ error: "Limite quotidienne atteinte." }), { status: 429, headers: { ...corsHeaders, "content-type": "application/json" } });
+      return capResponse(count);
     }
 
     // Each proposal is written to action_proposals so the client has a real
@@ -164,6 +164,7 @@ Deno.serve(async (req: Request) => {
         const msg = `Objectif du mois : ${objectifCA}€. Réalisé à ce jour (jour ${dayOfMonth}/${daysInMonth}) : ${actualRevenue.toFixed(0)}€. Rythme attendu à ce stade : ${expectedPace.toFixed(0)}€. Secteur : ${business?.secteur || "non précisé"}.`;
 
         const { result, usage } = await callClaudeStructured({
+      functionName: "prepared-agents",
           systemPrompt,
           messages: [{ role: "user", content: msg }],
           toolName: "revenue_catchup_plan",
@@ -215,6 +216,7 @@ Deno.serve(async (req: Request) => {
       const msg = `Historique récent des séances : ${historyText}`;
 
       const { result, usage } = await callClaudeStructured({
+      functionName: "prepared-agents",
         systemPrompt,
         messages: [{ role: "user", content: msg }],
         toolName: "sport_session_plan",

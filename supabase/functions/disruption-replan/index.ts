@@ -16,12 +16,13 @@
 import { corsHeaders } from "../_shared/cors.ts";
 import { errorResponse } from "../_shared/errors.ts";
 import { getUserClient, getUserId } from "../_shared/auth.ts";
-import { callClaudeStructured, logTokenUsage, CLAUDE_MODEL } from "../_shared/claude.ts";
-import { checkDailyMessageLimit } from "../_shared/rateLimit.ts";
+import { callClaudeStructured, logTokenUsage, modelFor } from "../_shared/claude.ts";
+import { capResponse, checkDailyMessageLimit } from "../_shared/rateLimit.ts";
 import { getWeekStartKey } from "../_shared/weekDates.ts";
 import { checkEntitlement } from "../_shared/entitlement.ts";
 import { disruptionDiffSchema } from "../_shared/schemas.ts";
 import { buildDateContextText } from "../_shared/dateContext.ts";
+import { cleanAiText } from "../_shared/aiText.ts";
 
 const MAX_TOKENS = 2000;
 const PROMPT_VERSION = "disruption-replan-v1";
@@ -36,7 +37,8 @@ RÈGLES :
 - "added" : un nouvel élément à ajouter suite à l'imprévu (ex: "récupérer les enfants" ajouté demain matin).
 - "dropped" : un élément existant à retirer (ex: rendez-vous annulé).
 - N'invente aucun horaire/date qui ne découle pas logiquement du plan existant ou de la date d'aujourd'hui.
-- Réponds via l'outil fourni, jamais en texte libre.`;
+- Réponds via l'outil fourni, jamais en texte libre.
+- Le champ "explanation" s'adresse directement à l'utilisateur : tutoiement (« tu », « ton rendez-vous »), jamais à la troisième personne (pas de « le client », « l'utilisateur »). Texte simple sans Markdown. Dans les textes, écris les dates en français (« mardi 8 décembre »), jamais AAAA-MM-JJ.`;
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
@@ -58,9 +60,9 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const { allowed } = await checkDailyMessageLimit(client, userId);
+    const { allowed, count } = await checkDailyMessageLimit(client, userId);
     if (!allowed) {
-      return new Response(JSON.stringify({ error: "Limite quotidienne atteinte." }), { status: 429, headers: { ...corsHeaders, "content-type": "application/json" } });
+      return capResponse(count);
     }
 
     const body = await req.json().catch(() => ({}));
@@ -102,6 +104,7 @@ Message signalant l'imprévu : "${disruptionMessage}"
 Produis le diff minimal nécessaire pour réajuster le plan suite à cet imprévu.`;
 
     const { result, usage } = await callClaudeStructured({
+      functionName: "disruption-replan",
       systemPrompt: SYSTEM_PROMPT,
       messages: [{ role: "user", content: msg }],
       toolName: "disruption_diff",
@@ -127,7 +130,9 @@ Produis le diff minimal nécessaire pour réajuster le plan suite à cet imprév
     });
     logTokenUsage("disruption-replan", userId, usage);
 
-    const parsed = disruptionDiffSchema.parse(result);
+    // Only the prose is cleaned: diff items are machine data applied on confirmation (their dates/values must stay exact).
+    const rawParsed = disruptionDiffSchema.parse(result);
+    const parsed = { ...rawParsed, explanation: cleanAiText(rawParsed.explanation) };
 
     // Never writes weekly_plans directly (registry §2.3's hard guardrail)
     // — the diff becomes a replan_week action_proposals row, same
@@ -154,7 +159,7 @@ Produis le diff minimal nécessaire pour réajuster le plan suite à cet imprév
           explanation: parsed.explanation,
           status: "proposed",
           prompt_version: PROMPT_VERSION,
-          model_id: CLAUDE_MODEL,
+          model_id: modelFor("disruption-replan"),
           idempotency_key: replanIdempotencyKey,
         })
         .select("id, action_type, proposed_fields, explanation")

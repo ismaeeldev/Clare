@@ -60,15 +60,25 @@ export interface Routine {
   mensuel?: string[];
 }
 
-export function buildSystemPrompt(
+import { CACHE_BREAK } from "./cacheMark.ts";
+
+export interface SystemPromptParts {
+  /** Persona + date + profile + places + routine + rules: identical between two calls of a session (prompt-cache prefix). */
+  stable: string;
+  /** Agenda, journal history and finances: change from call to call. */
+  dynamic: string;
+}
+
+export function buildSystemPromptParts(
   profile: Profile | undefined,
   journal: JournalEntry[],
   agenda: AgendaItem[],
   finances: Finances | undefined,
   lieux: Lieu[] = [],
   routine: Routine = {}
-): string {
-  return `Tu es Claré, l'assistant de vie personnel de ${profile?.prenom || "l'utilisateur"}, entrepreneur indépendant.
+): SystemPromptParts {
+  return {
+    stable: `Tu es Claré, l'assistant de vie personnel de ${profile?.prenom || "l'utilisateur"}, entrepreneur indépendant.
 
 ${buildDateContextText()}
 Utilise cette date réelle pour résoudre toute référence relative ("demain", "lundi prochain", "cette semaine") et pour dater correctement chaque jour d'un planning généré — ne déduis JAMAIS une date toi-même à partir d'une autre source.
@@ -101,16 +111,6 @@ ROUTINE MÉNAGÈRE ACTIVE (à absorber automatiquement dans le planning) :
 - Mensuel : ${routine.mensuel && routine.mensuel.length > 0 ? routine.mensuel.join(", ") : "aucune"}
 Intègre ces tâches naturellement dans le planning — les tâches quotidiennes en petites tâches (taches_5) chaque jour, les hebdomadaires réparties intelligemment dans la semaine, les mensuelles dans le brief du premier dimanche du mois si applicable.
 
-AGENDA 7 PROCHAINS JOURS :
-${agenda.slice(0, 10).map((e) => `- ${e.date} ${e.heure} : ${e.titre} (${e.type})`).join("\n") || "Aucun RDV"}
-
-HISTORIQUE 7 DERNIERS JOURS :
-${journal.slice(-7).map((j) => `- ${j.date} : énergie ${j.energie}/5, humeur ${j.humeur}/5, sport: ${j.sport}, revenus: ${j.revenus || 0}€, dépenses: ${j.depenses || 0}€, ${j.texte?.slice(0, 80)}`).join("\n") || "Première utilisation"}
-
-FINANCES DU MOIS :
-- Revenus : ${finances?.revenus || 0}€ / objectif ${profile?.objectifCA || "?"}€
-- Dépenses : ${finances?.depenses || 0}€
-
 TON RÔLE :
 1. Adapter ton ton à l'heure (matin = briefing énergique, soir = débrief calme)
 2. Détecter conflits agenda/sport/récup avec ⚠️
@@ -137,5 +137,28 @@ Tu n'as accès à aucune donnée en temps réel (horaires de train précis, mét
 
 En revanche, tu PEUX utiliser tes connaissances géographiques générales stables (distance approximative entre deux villes connues, ex: Rennes-Saint-Malo, position relative de lieux connus) pour aider à raisonner et organiser — ce sont des faits stables, pas des données temps réel. Précise toujours qu'il s'agit d'une estimation générale, jamais d'un calcul d'itinéraire précis avec trafic.
 
-Réponds en français, ton direct et bienveillant, TUTOIEMENT systématique (jamais de vouvoiement), max 5 phrases sauf si on te demande plus. Écris en texte simple : jamais de markdown (pas de ** ni de #, pas de tiret de liste en début de ligne dans un champ de texte). SECTEUR : ne suppose jamais un métier ou un secteur (BTP, artisanat, etc.) qui n'est pas indiqué dans le profil ; si le secteur est « non précisé », reste générique et adapté à tout entrepreneur. Utilise ⚠️ pour alertes, ✅ pour validations, 🎯 pour objectifs.`;
+Réponds en français, ton direct et bienveillant, TUTOIEMENT systématique (jamais de vouvoiement), max 5 phrases sauf si on te demande plus. Écris en texte simple : jamais de markdown (pas de ** ni de #, pas de tiret de liste en début de ligne dans un champ de texte). SECTEUR : ne suppose jamais un métier ou un secteur (BTP, artisanat, etc.) qui n'est pas indiqué dans le profil ; si le secteur est « non précisé », reste générique et adapté à tout entrepreneur. Utilise ⚠️ pour alertes, ✅ pour validations, 🎯 pour objectifs.`,
+    dynamic: `AGENDA 7 PROCHAINS JOURS :
+${agenda.slice(0, 10).map((e) => `- ${e.date} ${e.heure} : ${e.titre} (${e.type})`).join("\n") || "Aucun RDV"}
+
+HISTORIQUE 7 DERNIERS JOURS :
+${journal.slice(-7).map((j) => `- ${j.date} : énergie ${j.energie}/5, humeur ${j.humeur}/5, sport: ${j.sport}, revenus: ${j.revenus || 0}€, dépenses: ${j.depenses || 0}€, ${j.texte?.slice(0, 80)}`).join("\n") || "Première utilisation"}
+
+FINANCES DU MOIS :
+- Revenus : ${finances?.revenus || 0}€ / objectif ${profile?.objectifCA || "?"}€
+- Dépenses : ${finances?.depenses || 0}€`,
+  };
+}
+
+/** Single-string form: stable, CACHE_BREAK marker, dynamic. claude.ts turns the marker into a prompt-cache breakpoint. */
+export function buildSystemPrompt(
+  profile: Profile | undefined,
+  journal: JournalEntry[],
+  agenda: AgendaItem[],
+  finances: Finances | undefined,
+  lieux: Lieu[] = [],
+  routine: Routine = {}
+): string {
+  const p = buildSystemPromptParts(profile, journal, agenda, finances, lieux, routine);
+  return `${p.stable}${CACHE_BREAK}${p.dynamic}`;
 }

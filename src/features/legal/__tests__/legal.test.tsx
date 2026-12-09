@@ -14,7 +14,7 @@ describe("legal pages (client B7: /cgu and /privacy were 404)", () => {
     wrap(<LegalPage slug="cgu" />);
     expect(screen.getByRole("heading", { level: 1, name: /conditions générales/i })).toBeTruthy();
     const text = document.body.textContent ?? "";
-    expect(text).toMatch(/7 jours/);
+    expect(text).toMatch(/14 jours/);
     expect(text).toMatch(/19,90/);
     expect(text).toMatch(/résilier à tout moment/);
     expect(text).toMatch(/ni un médecin/);
@@ -50,7 +50,7 @@ describe("legal pages (client B7: /cgu and /privacy were 404)", () => {
 describe("pricing note (client B8: price and trial invisible)", () => {
   it("shows trial length and price", () => {
     render(<PricingNote />);
-    expect(screen.getByTestId("pricing-note").textContent).toContain("7 jours d'essai gratuit");
+    expect(screen.getByTestId("pricing-note").textContent).toContain("14 jours d'essai gratuit");
     expect(PRICE_NOTE).toMatch(/19,90 € \/ mois, sans engagement/);
   });
 });

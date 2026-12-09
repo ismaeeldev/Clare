@@ -20,7 +20,7 @@
 import { corsHeaders } from "../_shared/cors.ts";
 import { getUserClient, getUserId } from "../_shared/auth.ts";
 import { callClaudeStructured, logTokenUsage } from "../_shared/claude.ts";
-import { checkDailyMessageLimit } from "../_shared/rateLimit.ts";
+import { capResponse, checkDailyMessageLimit } from "../_shared/rateLimit.ts";
 import { checkEntitlement } from "../_shared/entitlement.ts";
 import { calcMealTotalsWithFoods, fetchAllFoods } from "../_shared/nutritionCalc.ts";
 import { addDaysToKey, todayParisKey, weekStartKeyFor } from "../_shared/weekDates.ts";
@@ -76,9 +76,9 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const { allowed } = await checkDailyMessageLimit(client, userId);
+    const { allowed, count } = await checkDailyMessageLimit(client, userId);
     if (!allowed) {
-      return new Response(JSON.stringify({ error: "Limite quotidienne atteinte." }), { status: 429, headers: { ...corsHeaders, "content-type": "application/json" } });
+      return capResponse(count);
     }
 
     const startedAt = Date.now();
@@ -217,6 +217,7 @@ ${dayRulesText}`;
         let result: unknown;
         try {
           const call = await callClaudeStructured({
+      functionName: "meal-plan-generate",
             systemPrompt,
             messages: [{ role: "user", content: msg }],
             toolName: "meal_plan_suggestions",
@@ -269,6 +270,7 @@ ${dayRulesText}`;
           console.error(JSON.stringify({ event: "meal_plan_diet_violation", days: bad.map((d) => d.day_offset), exclusions: describeExclusions(exclusions) }));
           try {
             const call = await callClaudeStructured({
+      functionName: "meal-plan-generate",
               systemPrompt,
               messages: [
                 {

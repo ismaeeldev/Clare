@@ -8,11 +8,12 @@
 // max_tokens, no client override accepted.
 import { corsHeaders } from "../_shared/cors.ts";
 import { errorResponse } from "../_shared/errors.ts";
+import { cleanAiText } from "../_shared/aiText.ts";
 import { getUserClient, getUserId } from "../_shared/auth.ts";
 import { buildFullContext } from "../_shared/fullContext.ts";
 import { buildSystemPrompt } from "../_shared/buildSystemPrompt.ts";
 import { callClaudeText, logTokenUsage } from "../_shared/claude.ts";
-import { checkDailyMessageLimit } from "../_shared/rateLimit.ts";
+import { capResponse, checkDailyMessageLimit } from "../_shared/rateLimit.ts";
 import { checkEntitlement } from "../_shared/entitlement.ts";
 
 const MAX_TOKENS = 300;
@@ -38,9 +39,9 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const { allowed } = await checkDailyMessageLimit(client, userId);
+    const { allowed, count } = await checkDailyMessageLimit(client, userId);
     if (!allowed) {
-      return new Response(JSON.stringify({ error: "Limite quotidienne atteinte." }), { status: 429, headers: { ...corsHeaders, "content-type": "application/json" } });
+      return capResponse(count);
     }
 
     const body = await req.json().catch(() => ({}));
@@ -54,7 +55,11 @@ Deno.serve(async (req: Request) => {
     }
 
     const ctx = await buildFullContext(client, userId);
-    const systemPrompt = buildSystemPrompt(ctx.profile, ctx.journal, ctx.agenda, ctx.finances, ctx.lieux);
+    const systemPrompt =
+      buildSystemPrompt(ctx.profile, ctx.journal, ctx.agenda, ctx.finances, ctx.lieux) +
+      `
+
+FORMAT : texte brut uniquement, sans Markdown (aucun astérisque, aucun # ni tiret de liste), sans date au format AAAA-MM-JJ. Tutoie l'utilisateur.`;
 
     const userMessage =
       mode === "prep"
@@ -62,13 +67,14 @@ Deno.serve(async (req: Request) => {
         : `Session focus terminée (${duree}min) sur "${projet}". Notes de session : "${notes}". Fais un bilan rapide et dis-moi quelle est la prochaine action concrète.`;
 
     const { result: text, usage } = await callClaudeText({
+      functionName: "focus-assist",
       systemPrompt,
       messages: [{ role: "user", content: userMessage }],
       maxTokens: MAX_TOKENS,
     });
     logTokenUsage("focus-assist", userId, usage);
 
-    return new Response(JSON.stringify({ text }), { headers: { ...corsHeaders, "content-type": "application/json" } });
+    return new Response(JSON.stringify({ text: cleanAiText(text) }), { headers: { ...corsHeaders, "content-type": "application/json" } });
   } catch (err) {
     return errorResponse("focus-assist", err);
   }

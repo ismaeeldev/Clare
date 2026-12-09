@@ -1,33 +1,50 @@
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { corsHeaders } from "./cors.ts";
+import { getServiceClient } from "./serviceClient.ts";
+import { todayParisKey } from "./weekDates.ts";
 
 /**
- * Per-user daily message quota — docs/06_AIPromptRegistry.md §3: "Per-user
- * daily/monthly token quota, enforced server-side before calling
- * Anthropic." Counting messages rather than tokens for now (a coarser but
- * simple, cheap-to-query proxy — the registry doesn't mandate exact token
- * accounting for this first pass, just that SOME server-side cap exists
- * before every Anthropic call).
+ * Per-user daily AI quota (CLA-SC-17 "rate/cost controls"). Counts EVERY successful AI call of the Paris day
+ * from the ai_usage table (one row per call, written by logTokenUsage) – not just chat messages – so it bounds
+ * the real cost whatever mix of screens the user uses. `chat-welcome` (automatic greeting) is free.
+ * Limit: env DAILY_MESSAGE_LIMIT (default 50).
  */
-const DAILY_MESSAGE_LIMIT = 200;
+export function dailyLimit(): number {
+  const n = Number(Deno.env.get("DAILY_MESSAGE_LIMIT"));
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 50;
+}
 
-export async function checkDailyMessageLimit(client: SupabaseClient, userId: string): Promise<{ allowed: boolean; count: number }> {
-  const since = new Date();
-  since.setHours(0, 0, 0, 0);
-
-  const { count, error } = await client
-    .from("messages")
-    .select("id", { count: "exact", head: true })
-    .eq("user_id", userId)
-    .eq("role", "user")
-    .gte("created_at", since.toISOString());
-
-  if (error) {
-    // Fail closed would block a user over an infra hiccup on a read-only
-    // count query — fail open here (allow the call) since this is a cost
-    // guardrail, not a security boundary; RLS/auth are the real gates.
-    return { allowed: true, count: 0 };
+// `_client` is kept for call-site compatibility: ai_usage has no client policy, it is read with the service role.
+export async function checkDailyMessageLimit(_client: SupabaseClient, userId: string): Promise<{ allowed: boolean; count: number; limit: number }> {
+  const limit = dailyLimit();
+  try {
+    const { count, error } = await getServiceClient()
+      .from("ai_usage")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .eq("day", todayParisKey())
+      .neq("function_name", "chat-welcome");
+    if (error) {
+      // Cost guardrail, not a security boundary (RLS/auth are the gates): fail open, but leave a trace.
+      console.log(JSON.stringify({ event: "ai_usage_check_failed", error: error.message }));
+      return { allowed: true, count: 0, limit };
+    }
+    const used = count ?? 0;
+    return { allowed: used < limit, count: used, limit };
+  } catch (e) {
+    console.log(JSON.stringify({ event: "ai_usage_check_failed", error: e instanceof Error ? e.message : String(e) }));
+    return { allowed: true, count: 0, limit };
   }
+}
 
-  const used = count ?? 0;
-  return { allowed: used < DAILY_MESSAGE_LIMIT, count: used };
+/** The one response every AI function returns when the daily cap is reached (code `daily_cap`, HTTP 429). */
+export function capResponse(_used?: number): Response {
+  const limit = dailyLimit();
+  return new Response(
+    JSON.stringify({
+      error: `Tu as atteint la limite de ${limit} appels IA pour aujourd'hui. Elle se renouvelle demain à minuit (heure de Paris).`,
+      code: "daily_cap",
+    }),
+    { status: 429, headers: { ...corsHeaders, "content-type": "application/json" } }
+  );
 }
